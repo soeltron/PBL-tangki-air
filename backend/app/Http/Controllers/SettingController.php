@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Setting;
+use App\Services\MqttPublisher;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use PhpMqtt\Client\MqttClient;
-use PhpMqtt\Client\ConnectionSettings;
+use Throwable;
 
 class SettingController extends Controller
 {
@@ -71,16 +71,9 @@ class SettingController extends Controller
     protected function publishMessage(string $topic, string $message, int $qos, bool $retained): void
     {
         try {
-            $mqtt = new MqttClient(
-                env('MQTT_HOST', 'mosquitto'),
-                (int) env('MQTT_PORT', 1883),
-                'laravel-config-' . uniqid()
-            );
-            $mqtt->connect((new ConnectionSettings)->setUsername(env("MQTT_USERNAME"))->setPassword(env("MQTT_PASSWORD")), true);
-            $mqtt->publish($topic, $message, $qos, $retained);
-            $mqtt->disconnect();
-        } catch (\Throwable $e) {
-            report($e);
+            app(MqttPublisher::class)->publish($topic, $message, $qos, $retained);
+        } catch (Throwable $exception) {
+            report($exception);
         }
     }
 

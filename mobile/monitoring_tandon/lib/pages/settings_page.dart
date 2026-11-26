@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/config.dart';
 import '../services/mqtt_service.dart';
 import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -75,6 +76,7 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final settings = await ApiService.getSettings();
       if (!mounted) return;
+      mqttService.applyServerSettings(settings);
       setState(() {
         _waterLimitController.text = '${settings['batas_air'] ?? ''}';
         _temperatureLimitController.text = '${settings['batas_suhu'] ?? ''}';
@@ -152,6 +154,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'automatic_pump': value,
       });
       if (!mounted) return;
+      mqttService.applyServerSettings(response);
       setState(() => _automaticPump = response['automatic_pump'] == true);
       _showMessage('Mode pompa otomatis berhasil diperbarui.');
     } on ApiException catch (error) {
@@ -209,14 +212,13 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = themeService.isDarkMode;
-    final card = isDark ? const Color(0xFF131C2E) : Colors.white;
-    final border = isDark ? const Color(0xFF24324A) : const Color(0xFFE2E8F0);
-    final primary = isDark ? Colors.white : const Color(0xFF0F172A);
-    final secondary = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
-    final accent = isDark ? const Color(0xFF00E5FF) : const Color(0xFF0284C7);
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+    final card = theme.colorScheme.surface;
+    final border = palette.border;
+    final primary = theme.colorScheme.onSurface;
+    final secondary = palette.textSecondary;
+    final accent = theme.colorScheme.primary;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -246,7 +248,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   AppConfig.mqttPassword.trim().isEmpty
                       ? 'MQTT_PASSWORD kosong. Atur lewat --dart-define atau --dart-define-from-file, lalu build ulang.'
                       : 'MQTT_USERNAME kosong. Atur lewat --dart-define atau --dart-define-from-file, lalu build ulang.',
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  style: TextStyle(color: palette.danger, fontSize: 12),
                 ),
               ],
               const SizedBox(height: 16),
@@ -268,7 +270,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       : _saveHost,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: accent,
-                    foregroundColor: isDark ? Colors.black : Colors.white,
+                    foregroundColor: theme.colorScheme.onPrimary,
                   ),
                   child: _isSavingHost
                       ? const CircularProgressIndicator(strokeWidth: 2)
@@ -306,7 +308,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   controller: _capacityController,
                   label: 'Kapasitas tangki (liter)',
                   validator: _validateCapacity,
-                  isDark: isDark,
                   enabled: authService.isAdmin,
                 ),
                 const SizedBox(height: 16),
@@ -314,7 +315,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   controller: _maxLevelController,
                   label: 'Level maksimum — pompa mati (%)',
                   validator: (value) => _validateLevel(value, isMinimum: false),
-                  isDark: isDark,
                   enabled: authService.isAdmin,
                 ),
                 const SizedBox(height: 16),
@@ -322,7 +322,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   controller: _minLevelController,
                   label: 'Level minimum — pompa menyala (%)',
                   validator: (value) => _validateLevel(value, isMinimum: true),
-                  isDark: isDark,
                   enabled: authService.isAdmin,
                 ),
                 if (authService.isAdmin) ...[
@@ -333,7 +332,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       onPressed: _isSavingLocal ? null : _saveLocalSettings,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: accent,
-                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        foregroundColor: theme.colorScheme.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: _isSavingLocal
@@ -396,7 +395,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   controller: _waterLimitController,
                   label: 'Batas air (%)',
                   validator: _validatePercent,
-                  isDark: isDark,
                   enabled: authService.isAdmin,
                 ),
                 const SizedBox(height: 16),
@@ -404,7 +402,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   controller: _temperatureLimitController,
                   label: 'Batas suhu (°C)',
                   validator: _validatePercent,
-                  isDark: isDark,
                   enabled: authService.isAdmin,
                 ),
                 const SizedBox(height: 16),
@@ -412,7 +409,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   controller: _flowLimitController,
                   label: 'Batas debit',
                   validator: _validateNonnegative,
-                  isDark: isDark,
                   enabled: authService.isAdmin,
                 ),
                 if (authService.isAdmin) ...[
@@ -423,7 +419,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       onPressed: _isSavingLimits ? null : _saveLimits,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: accent,
-                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        foregroundColor: theme.colorScheme.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: _isSavingLimits
@@ -460,7 +456,6 @@ class _SettingsPageState extends State<SettingsPage> {
     required TextEditingController controller,
     required String label,
     required String? Function(String?) validator,
-    required bool isDark,
     required bool enabled,
   }) {
     return TextFormField(
@@ -468,11 +463,11 @@ class _SettingsPageState extends State<SettingsPage> {
       enabled: enabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       validator: validator,
-      style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0F172A)),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         labelText: label,
         filled: true,
-        fillColor: isDark ? const Color(0xFF0D1424) : const Color(0xFFF8FAFC),
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );

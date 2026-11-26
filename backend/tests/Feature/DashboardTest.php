@@ -53,11 +53,12 @@ class DashboardTest extends TestCase
         $this->getJson('/dashboard/data/stats?device=d1')->assertUnauthorized();
     }
 
-    public function test_authenticated_root_redirects_to_dashboard(): void
+    public function test_authenticated_root_displays_dashboard(): void
     {
         $this->actingAs(User::factory()->create(), 'web')
             ->get('/')
-            ->assertRedirect('/dashboard');
+            ->assertOk()
+            ->assertSee('Ringkasan kondisi');
     }
 
     public function test_regular_user_can_load_dashboard_with_read_only_system_settings(): void

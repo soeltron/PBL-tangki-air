@@ -44,9 +44,6 @@ class MqttService extends ChangeNotifier {
 
   MqttService._internal();
 
-  /// Kontrol pompa dari aplikasi baru aktif setelah firmware device 1
-  /// subscribe ke topik kontrol. Ubah ke true kalau sudah siap.
-  static const bool pumpControlAvailable = false;
   static const _tankCapacityKey = 'tankCapacityLiters';
   static const _pumpMinLevelKey = 'pumpMinLevel';
   static const _pumpMaxLevelKey = 'pumpMaxLevel';
@@ -68,8 +65,10 @@ class MqttService extends ChangeNotifier {
   String _flowStatus = '-';
 
   DateTime? _lastUpdate;
+  DateTime? _lastPumpUpdate;
   String? _lastError;
   bool _hasData = false;
+  bool _hasPumpStatus = false;
   bool _isConnecting = false;
 
   // MQTT Connection Settings
@@ -77,7 +76,6 @@ class MqttService extends ChangeNotifier {
   int _brokerPort = AppConfig.mqttPort(isWeb: kIsWeb);
   String _topicTelemetry = 'tandon/data';
   final String _topicConfig = 'tandon/config';
-  String _topicControl = 'tandon/pompa/cmd';
   bool _isConnected = false;
   bool _manualDisconnect = false;
 
@@ -102,6 +100,13 @@ class MqttService extends ChangeNotifier {
   double get flowRate => _flowRate;
   String get flowStatus => _flowStatus;
   DateTime? get lastUpdate => _lastUpdate;
+  bool get hasPumpStatus => _hasPumpStatus;
+  bool get isPumpStatusOnline =>
+      _isConnected &&
+      _hasPumpStatus &&
+      _lastPumpUpdate != null &&
+      DateTime.now().difference(_lastPumpUpdate!) <=
+          const Duration(seconds: 30);
   String? get lastError => _lastError;
   bool get hasData => _hasData;
   bool get isConnected => _isConnected;
@@ -174,21 +179,6 @@ class MqttService extends ChangeNotifier {
     }
   }
 
-  void togglePump() {
-    setPump(!_isPumpOn);
-  }
-
-  void setPump(bool value) {
-    if (!pumpControlAvailable) return;
-    // Status pompa diperbarui dari data device (field "pompa").
-    publishControlCommand(value ? 'ON' : 'OFF');
-  }
-
-  void toggleAutoMode() {
-    _isAutoMode = !_isAutoMode;
-    notifyListeners();
-  }
-
   /// minVal dikirim ke backend sebagai batas_air; maxVal hanya lokal.
   void setThresholds(double minVal, double maxVal) {
     _minThreshold = minVal;
@@ -215,7 +205,11 @@ class MqttService extends ChangeNotifier {
         final pompa = _bool(d1['pompa']);
         if (level != null) _waterLevel = level;
         if (suhu != null) _temperature = suhu;
-        if (pompa != null) _isPumpOn = pompa;
+        if (pompa != null) {
+          _isPumpOn = pompa;
+          _hasPumpStatus = true;
+          _lastPumpUpdate = DateTime.tryParse('${d1['created_at']}')?.toLocal();
+        }
         final t = DateTime.tryParse('${d1['created_at']}');
         if (t != null) _lastUpdate = t.toLocal();
         _hasData = true;
@@ -243,12 +237,14 @@ class MqttService extends ChangeNotifier {
     final air = _num(settings['batas_air']);
     final suhu = _num(settings['batas_suhu']);
     final debit = _num(settings['batas_debit']);
+    final automaticPump = settings['automatic_pump'];
     if (air != null) {
       _minThreshold = air;
       _hasLocalMinThreshold = false;
     }
     if (suhu != null) _batasSuhu = suhu;
     if (debit != null) _batasDebit = debit;
+    if (automaticPump is bool) _isAutoMode = automaticPump;
     notifyListeners();
   }
 
@@ -326,7 +322,6 @@ class MqttService extends ChangeNotifier {
     String? host,
     int? port,
     String? telemetryTopic,
-    String? controlTopic,
   }) async {
     if (host != null) {
       _brokerHost = host;
@@ -336,7 +331,6 @@ class MqttService extends ChangeNotifier {
     }
     if (port != null) _brokerPort = port;
     if (telemetryTopic != null) _topicTelemetry = telemetryTopic;
-    if (controlTopic != null) _topicControl = controlTopic;
 
     if (!AppConfig.hasMqttCredentials) {
       _isConnected = false;
@@ -446,18 +440,6 @@ class MqttService extends ChangeNotifier {
     _reconnectTimer = Timer(const Duration(seconds: 5), () => connectMqtt());
   }
 
-  void publishControlCommand(String command) {
-    if (_isConnected && _client != null) {
-      final builder = MqttClientPayloadBuilder();
-      builder.addString(command);
-      _client!.publishMessage(
-        _topicControl,
-        MqttQos.atLeastOnce,
-        builder.payload!,
-      );
-    }
-  }
-
   void _onConnected() {
     _isConnected = true;
     _isConnecting = false;
@@ -538,7 +520,11 @@ class MqttService extends ChangeNotifier {
       final lampu = _bool(d['lampu']);
       if (level != null) _waterLevel = level;
       if (suhu != null) _temperature = suhu;
-      if (pompa != null) _isPumpOn = pompa;
+      if (pompa != null) {
+        _isPumpOn = pompa;
+        _hasPumpStatus = true;
+        _lastPumpUpdate = DateTime.now();
+      }
       if (lampu != null) _isLampOn = lampu;
       _hasData = true;
       _lastUpdate = DateTime.now();

@@ -7,11 +7,29 @@
 <div class="min-h-screen">
     <header class="border-b border-slate-800 bg-slate-900/80">
         <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">Monitoring Tandon</p>
-                <h1 class="mt-1 text-xl font-bold">Dashboard</h1>
+            <div class="flex items-center gap-3">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M12 3.5c2.8 3.4 6.5 7.3 6.5 11.1a6.5 6.5 0 1 1-13 0C5.5 10.8 9.2 6.9 12 3.5Z"/>
+                        <path d="M9 15.5a3 3 0 0 0 3 3"/>
+                    </svg>
+                </span>
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">Monitoring Tandon</p>
+                    <h1 class="mt-1 text-xl font-bold">Dashboard</h1>
+                </div>
             </div>
             <div class="flex items-center gap-4">
+                <button type="button" class="theme-toggle" data-theme-toggle>
+                    <svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"/>
+                        <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>
+                    </svg>
+                    <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/>
+                    </svg>
+                    <span data-theme-label></span>
+                </button>
                 <div class="text-right">
                     <p class="font-medium">{{ auth()->user()->name }}</p>
                     <p class="text-xs text-slate-400">{{ $isAdmin ? 'Administrator' : 'Pengguna' }}</p>
@@ -57,23 +75,40 @@
                 </div>
                 <p id="latest-updated" class="text-xs text-slate-500"></p>
             </div>
-            <div class="grid gap-5 lg:grid-cols-2">
-                @foreach (['d1' => 'Perangkat D1', 'd2' => 'Perangkat D2'] as $device => $label)
-                    <article class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-                        <div class="mb-4 flex items-center justify-between">
-                            <h3 class="font-semibold">{{ $label }}</h3>
-                            <span id="{{ $device }}-time" class="text-xs text-slate-500">Menunggu data</span>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-6">
+                <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-semibold">Kondisi tandon</h3>
+                        <p class="mt-1 text-xs text-slate-400">Menampilkan pembacaan terbaru dari perangkat yang tersedia.</p>
+                    </div>
+                    <span id="latest-time" class="text-xs text-slate-500">Menunggu data</span>
+                </div>
+                <div class="grid items-center gap-6 md:grid-cols-[minmax(150px,0.7fr)_2fr]">
+                    <div class="flex flex-col items-center gap-3">
+                        <div class="tank-vessel relative h-52 w-32 overflow-hidden rounded-b-[2rem] rounded-t-xl border-2 border-cyan-200/50 bg-slate-800/80 shadow-inner"
+                            role="progressbar" aria-label="Level air tandon" aria-valuemin="0" aria-valuemax="100">
+                            <div id="tank-water" class="tank-water absolute inset-x-0 bottom-0 h-0">
+                                <div class="tank-wave tank-wave-front"></div>
+                                <div class="tank-wave tank-wave-back"></div>
+                            </div>
+                            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                <span id="tank-level" class="rounded-lg bg-slate-950/70 px-3 py-1 text-xl font-bold">—%</span>
+                            </div>
                         </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            @foreach (['level' => 'Level', 'suhu' => 'Suhu', 'debit' => 'Debit', 'pompa' => 'Status pompa'] as $field => $title)
-                                <div class="rounded-xl bg-slate-800/70 p-4">
+                        <p class="text-xs text-slate-400">Level air</p>
+                    </div>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        @foreach (['level' => 'Level', 'suhu' => 'Suhu', 'debit' => 'Debit', 'pompa' => 'Status pompa'] as $field => $title)
+                            <div class="rounded-xl bg-slate-800/70 p-4">
+                                <div class="flex items-center justify-between gap-2">
                                     <p class="text-xs text-slate-400">{{ $title }}</p>
-                                    <p id="{{ $device }}-{{ $field }}" class="mt-2 text-xl font-bold">—</p>
+                                    <span id="latest-{{ $field }}-device" class="text-xs text-cyan-300"></span>
                                 </div>
-                            @endforeach
-                        </div>
-                    </article>
-                @endforeach
+                                <p id="latest-{{ $field }}" class="mt-2 text-xl font-bold">—</p>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -162,6 +197,18 @@
                     <span><span class="block font-medium">Pompa otomatis</span><span class="text-xs text-slate-400">Aktifkan kendali otomatis.</span></span>
                     <input type="checkbox" name="automatic_pump" class="h-5 w-5 accent-cyan-400">
                 </label>
+                <div class="space-y-3 rounded-xl bg-slate-800/70 p-4">
+                    <p class="font-medium">Kontrol manual</p>
+                    <button id="pump-command-button" type="button" disabled
+                        class="inline-flex items-center gap-2 rounded-lg px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">
+                        <span id="pump-command-indicator" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent"></span>
+                        <span id="pump-command-icon" aria-hidden="true"></span>
+                        <span id="pump-command-label">Memuat status pompa...</span>
+                    </button>
+                    <p id="pump-command-note" class="text-xs text-slate-400">
+                        Memuat status pompa dan mode otomatis.
+                    </p>
+                </div>
                 @if ($isAdmin)
                     <div class="grid gap-4 sm:grid-cols-2">
                         @foreach ([
@@ -225,6 +272,39 @@
         @endif
     </main>
 </div>
+<style>
+    .tank-water {
+        background: linear-gradient(180deg, #22d3ee 0%, #0891b2 100%);
+        transition: height 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tank-wave {
+        position: absolute;
+        top: -10px;
+        left: -50%;
+        width: 200%;
+        height: 22px;
+        border-radius: 45%;
+        background: rgb(165 243 252 / 55%);
+        animation: tank-wave-motion 5s linear infinite;
+    }
+
+    .tank-wave-back {
+        top: -14px;
+        background: rgb(103 232 249 / 35%);
+        animation-duration: 7s;
+        animation-direction: reverse;
+    }
+
+    @keyframes tank-wave-motion {
+        to { transform: translateX(25%); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .tank-water { transition: none; }
+        .tank-wave { animation: none; }
+    }
+</style>
 @endsection
 
 @push('scripts')
@@ -236,6 +316,29 @@
     const pages = { history: 1, fillings: 1, users: 1 };
     let chart;
     let usersById = {};
+    let automaticPump = true;
+    let pumpSettingsLoaded = false;
+    let reportedPumpOn = null;
+    let pumpDataOnline = false;
+    let isWaitingForPump = false;
+    let pumpStateAtCommand = null;
+    let pumpCommandTimer;
+    let pumpCommandFeedback = '';
+
+    const chartPalette = () => document.documentElement.dataset.theme === 'light'
+        ? { tick: '#62758d', grid: '#e2eaf1', legend: '#334155' }
+        : { tick: '#94a3b8', grid: '#1e293b', legend: '#e2e8f0' };
+
+    document.addEventListener('themechange', () => {
+        if (!chart) return;
+        const colors = chartPalette();
+        chart.options.scales.x.ticks.color = colors.tick;
+        chart.options.scales.x.grid.color = colors.grid;
+        chart.options.scales.y.ticks.color = colors.tick;
+        chart.options.scales.y.grid.color = colors.grid;
+        chart.options.plugins.legend.labels.color = colors.legend;
+        chart.update('none');
+    });
 
     const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
@@ -290,6 +393,36 @@
         }
         return payload;
     };
+    const updatePumpCommandAvailability = () => {
+        const button = document.getElementById('pump-command-button');
+        const note = document.getElementById('pump-command-note');
+        const canControl = isAdmin && pumpSettingsLoaded && !automaticPump
+            && pumpDataOnline && !isWaitingForPump;
+        const shouldTurnOff = reportedPumpOn === true;
+        button.disabled = !canControl;
+        button.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'bg-rose-500', 'hover:bg-rose-400');
+        button.classList.add(shouldTurnOff ? 'bg-rose-500' : 'bg-emerald-500');
+        document.getElementById('pump-command-label').textContent = isWaitingForPump
+            ? 'Menunggu perangkat...'
+            : shouldTurnOff ? 'Matikan pompa' : 'Nyalakan pompa';
+        document.getElementById('pump-command-icon').innerHTML = isWaitingForPump ? '' : shouldTurnOff
+            ? '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v10m6.36-6.36a9 9 0 1 1-12.72 0"/></svg>'
+            : '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4.5 8-12V5l-8-3-8 3v5c0 7.5 8 12 8 12Z"/><path d="m9 12 2 2 4-4"/></svg>';
+        document.getElementById('pump-command-indicator').classList.toggle('hidden', !isWaitingForPump);
+        note.textContent = isWaitingForPump
+            ? 'Menunggu status pompa terbaru dari perangkat.'
+            : pumpCommandFeedback
+            ? pumpCommandFeedback
+            : !isAdmin
+            ? 'Kontrol manual hanya tersedia untuk admin.'
+            : !pumpSettingsLoaded
+            ? 'Mode otomatis belum diverifikasi dari server.'
+            : automaticPump
+            ? 'Matikan mode otomatis untuk menggunakan kontrol manual.'
+            : !pumpDataOnline
+            ? 'Data pompa tidak tersedia atau perangkat offline.'
+            : 'Status pompa mengikuti laporan terbaru perangkat.';
+    };
     const params = (page) => new URLSearchParams({ page: String(page), per_page: '20' });
     const setSection = (name) => {
         document.querySelectorAll('.dashboard-section').forEach((section) => {
@@ -310,18 +443,73 @@
     async function loadLatest() {
         try {
             const data = await request('/dashboard/data/latest');
-            ['d1', 'd2'].forEach((device) => {
-                const row = data[device];
-                ['level', 'suhu', 'debit'].forEach((field) => {
-                    document.getElementById(`${device}-${field}`).textContent = row
-                        ? `${row[field] ?? '—'}${field === 'level' ? '%' : field === 'suhu' ? '°C' : ''}`
-                        : '—';
-                });
-                document.getElementById(`${device}-pompa`).textContent = row?.pompa === null || row?.pompa === undefined
-                    ? '—' : row.pompa ? 'Menyala' : 'Mati';
-                document.getElementById(`${device}-time`).textContent = row?.created_at
-                    ? new Date(row.created_at).toLocaleString('id-ID') : 'Belum ada data';
+            const d1 = data.d1;
+            const previousPumpStatus = reportedPumpOn;
+            const newPumpStatus = typeof d1?.pompa === 'boolean' ? d1.pompa : null;
+            const pumpTimestamp = d1?.created_at ? Date.parse(d1.created_at) : NaN;
+            const pumpAge = Date.now() - pumpTimestamp;
+            pumpDataOnline = newPumpStatus !== null && Number.isFinite(pumpTimestamp)
+                && pumpAge >= 0 && pumpAge <= 30_000;
+            if (newPumpStatus !== null) reportedPumpOn = newPumpStatus;
+            else reportedPumpOn = null;
+            if (reportedPumpOn !== previousPumpStatus) pumpCommandFeedback = '';
+            if (isWaitingForPump && reportedPumpOn !== null
+                && reportedPumpOn !== pumpStateAtCommand) {
+                window.clearTimeout(pumpCommandTimer);
+                isWaitingForPump = false;
+                pumpStateAtCommand = null;
+                pumpCommandFeedback = '';
+            }
+            updatePumpCommandAvailability();
+            const devices = ['d1', 'd2'];
+            const fields = {
+                level: (value) => `${value}%`,
+                suhu: (value) => `${value}°C`,
+                debit: (value) => String(value),
+                pompa: (value) => value ? 'Menyala' : 'Mati',
+            };
+            const latestReading = (field) => devices
+                .map((device) => ({ device, row: data[device] }))
+                .filter(({ row }) => row?.[field] !== null && row?.[field] !== undefined)
+                .reduce((latest, current) => {
+                    if (!latest) return current;
+                    const latestTime = Date.parse(latest.row.created_at || '') || 0;
+                    const currentTime = Date.parse(current.row.created_at || '') || 0;
+                    return currentTime > latestTime ? current : latest;
+                }, null);
+
+            Object.entries(fields).forEach(([field, format]) => {
+                const reading = latestReading(field);
+                document.getElementById(`latest-${field}`).textContent = reading
+                    ? format(reading.row[field])
+                    : '—';
+                document.getElementById(`latest-${field}-device`).textContent = reading
+                    ? reading.device.toUpperCase()
+                    : '';
             });
+
+            const level = latestReading('level');
+            const tank = document.querySelector('.tank-vessel');
+            const water = document.getElementById('tank-water');
+            const levelLabel = level ? `${level.row.level}%` : '—%';
+            const numericLevel = level ? Number(level.row.level) : NaN;
+            document.getElementById('tank-level').textContent = levelLabel;
+            water.style.height = Number.isFinite(numericLevel)
+                ? `${Math.min(100, Math.max(0, numericLevel))}%`
+                : '0%';
+            if (Number.isFinite(numericLevel)) {
+                tank.setAttribute('aria-valuenow', String(Math.min(100, Math.max(0, numericLevel))));
+            } else {
+                tank.removeAttribute('aria-valuenow');
+            }
+
+            const newestTimestamp = devices
+                .map((device) => data[device]?.created_at)
+                .filter(Boolean)
+                .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+            document.getElementById('latest-time').textContent = newestTimestamp
+                ? `Data terakhir ${new Date(newestTimestamp).toLocaleString('id-ID')}`
+                : 'Belum ada data';
             document.getElementById('latest-updated').textContent = `Diperbarui ${new Date().toLocaleTimeString('id-ID')}`;
         } catch (error) {
             showMessage('dashboard-error', error.message);
@@ -336,14 +524,15 @@
             const query = new URLSearchParams({ device, range });
             const data = await request(`/dashboard/data/stats?${query}`);
             const labels = data.points.map((point) => formatWibTimestamp(parseUtcHour(point.hour), false));
+            const colors = chartPalette();
             const options = {
                 responsive: true,
                 interaction: { mode: 'index', intersect: false },
-                scales: { x: { ticks: { color: '#94a3b8', maxTicksLimit: 12 }, grid: { color: '#1e293b' } },
+                scales: { x: { ticks: { color: colors.tick, maxTicksLimit: 12 }, grid: { color: colors.grid } },
                     y: { ...(metric === 'level' ? { min: 0, max: 100 } : {}),
-                        ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } } },
+                        ticks: { color: colors.tick }, grid: { color: colors.grid } } },
                 plugins: {
-                    legend: { labels: { color: '#e2e8f0' } },
+                    legend: { labels: { color: colors.legend } },
                     tooltip: {
                         callbacks: {
                             title: (items) => {
@@ -402,6 +591,9 @@
             const settings = await request('/dashboard/data/settings');
             const form = document.getElementById('settings-form');
             form.elements.automatic_pump.checked = Boolean(settings.automatic_pump);
+            automaticPump = Boolean(settings.automatic_pump);
+            pumpSettingsLoaded = true;
+            updatePumpCommandAvailability();
             if (isAdmin) {
                 ['capacity_liters', 'pump_on_level', 'pump_off_level', 'batas_air', 'batas_suhu', 'batas_debit']
                     .forEach((field) => { form.elements[field].value = settings[field] ?? ''; });
@@ -450,9 +642,41 @@
                 .forEach((field) => { body[field] = Number(form.elements[field].value); });
         }
         try {
-            await request('/dashboard/data/settings', { method: 'PUT', body: JSON.stringify(body) });
+            const settings = await request('/dashboard/data/settings', { method: 'PUT', body: JSON.stringify(body) });
+            automaticPump = Boolean(settings.automatic_pump);
+            pumpSettingsLoaded = true;
+            updatePumpCommandAvailability();
             showMessage('dashboard-notice', 'Pengaturan berhasil disimpan.');
         } catch (error) { showMessage('dashboard-error', error.message); }
+    });
+
+    document.getElementById('pump-command-button').addEventListener('click', async () => {
+        if (!isAdmin || automaticPump || !pumpSettingsLoaded || !pumpDataOnline
+            || reportedPumpOn === null || isWaitingForPump) return;
+
+        pumpStateAtCommand = reportedPumpOn;
+        isWaitingForPump = true;
+        pumpCommandFeedback = '';
+        updatePumpCommandAvailability();
+        pumpCommandTimer = window.setTimeout(() => {
+            if (!isWaitingForPump) return;
+            isWaitingForPump = false;
+            pumpCommandFeedback = 'Perangkat belum merespons';
+            updatePumpCommandAvailability();
+        }, 10_000);
+        try {
+            await request('/dashboard/data/pump-command', {
+                method: 'POST',
+                body: JSON.stringify({ command: pumpStateAtCommand ? 'off' : 'on' }),
+            });
+        } catch (error) {
+            window.clearTimeout(pumpCommandTimer);
+            isWaitingForPump = false;
+            pumpStateAtCommand = null;
+            pumpCommandFeedback = error.message;
+            updatePumpCommandAvailability();
+            showMessage('dashboard-error', error.message);
+        }
     });
 
     if (isAdmin) {

@@ -44,7 +44,11 @@ Broker Compose mewajibkan username dan password untuk koneksi MQTT maupun WebSoc
 |---|---|---|
 | ESP32 → backend | `tandon/data` | JSON dengan `device` (`d1` atau `d2`) dan `level` numerik 0–100. `suhu`, `debit`, dan `pompa` dapat dikirim sesuai sensor; `pompa` berupa boolean. |
 | Backend → ESP32 | `tandon/config` | JSON retained; backend mengirim ulang setiap kali admin menyimpan pengaturan. |
-| Aplikasi → ESP32 | `tandon/pompa/cmd` | Teks `ON` atau `OFF`; kontrol aplikasi tetap nonaktif sampai firmware siap menerima perintah. |
+| Backend → ESP32 | `tandon/pompa/cmd` | JSON `{"command":"ON"}` atau `{"command":"OFF"}`, QoS 1, tidak retained. |
+
+Perintah pompa manual dikirim melalui API backend dan hanya diteruskan jika mode `automatic_pump` sedang mati. Aplikasi tidak menerbitkan perintah langsung ke broker. Setelah menerima perintah, ESP32 harus melaporkan status pompa terbaru melalui field boolean `pompa` pada topik `tandon/data`; aplikasi menampilkan status dari laporan tersebut, bukan dari respons perintah.
+
+Firmware tetap wajib menerapkan pengaman mandiri: hentikan pompa saat level mencapai `pump_off_level` dan lindungi pompa dari kondisi kering. Perintah manual dari backend tidak menggantikan pengaman firmware.
 
 Payload `tandon/config` berisi tujuh kunci berikut sesuai tipe nilai dari `SettingController`:
 

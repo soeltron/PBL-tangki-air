@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PumpCommandController;
 use App\Http\Controllers\SensorController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StatsController;
@@ -19,7 +20,7 @@ Route::post('/logout', [WebAuthController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth:web')->group(function () {
-    Route::get('/', fn () => redirect()->route('dashboard'));
+    Route::get('/', [DashboardController::class, 'index']);
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/users', [DashboardController::class, 'users'])
         ->middleware(EnsureAdmin::class)
@@ -36,6 +37,8 @@ Route::middleware('auth:web')->group(function () {
         Route::get('/fillings', [SensorController::class, 'fillings']);
         Route::get('/settings', [SettingController::class, 'show']);
         Route::put('/settings', [SettingController::class, 'update']);
+        Route::post('/pump-command', [PumpCommandController::class, 'store'])
+            ->middleware('throttle:6,1');
 
         Route::middleware(EnsureAdmin::class)->prefix('/users')->group(function () {
             Route::get('/', [AdminUserController::class, 'index']);

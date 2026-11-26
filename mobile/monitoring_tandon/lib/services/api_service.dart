@@ -148,6 +148,32 @@ class ApiService {
     ),
   );
 
+  static Future<void> sendPumpCommand(String command) async {
+    await _request(
+      () => http.post(
+        Uri.parse('${AppConfig.apiUrl}/pump/command'),
+        headers: _headers,
+        body: jsonEncode({'command': command}),
+      ),
+    );
+  }
+
+  static String pumpCommandErrorMessage(Object error) {
+    if (error is! ApiException) return error.toString();
+
+    final details = error.message.replaceFirst(RegExp(r'^HTTP \d+: '), '');
+    return switch (error.statusCode) {
+      401 => 'Sesi tidak valid atau telah berakhir. Silakan masuk kembali.',
+      403 => 'Akun Anda tidak memiliki izin untuk mengendalikan pompa.',
+      409 => details,
+      422 => 'Perintah tidak valid. $details',
+      503 => 'Server gagal mengirim perintah ke perangkat. Coba lagi.',
+      _ when details.toLowerCase().contains('tidak dapat terhubung') =>
+        'Tidak dapat terhubung ke server. Periksa koneksi Anda.',
+      _ => details,
+    };
+  }
+
   static Future<Map<String, dynamic>> adminUsers() => _request(
     () => http.get(
       Uri.parse('${AppConfig.apiUrl}/admin/users'),

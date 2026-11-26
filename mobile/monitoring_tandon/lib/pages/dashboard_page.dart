@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/mqtt_service.dart';
 import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../widgets/tank_view.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -16,18 +21,23 @@ class _DashboardPageState extends State<DashboardPage> {
   final mqttService = MqttService();
   final themeService = ThemeService();
   int _activeTab = 0;
+  late DateTime _currentTime;
+  Timer? _clockTimer;
 
   @override
   void initState() {
     super.initState();
+    _currentTime = DateTime.now();
     mqttService.addListener(_onMqttUpdate);
-    themeService.addListener(_onMqttUpdate);
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _currentTime = DateTime.now());
+    });
   }
 
   @override
   void dispose() {
+    _clockTimer?.cancel();
     mqttService.removeListener(_onMqttUpdate);
-    themeService.removeListener(_onMqttUpdate);
     super.dispose();
   }
 
@@ -37,698 +47,955 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final waterLevel = mqttService.waterLevel;
-    final capacity = mqttService.capacityLiters;
-    final volume = mqttService.waterVolume;
-    final temp = mqttService.temperature;
-    final isPumpOn = mqttService.isPumpOn;
-    final isAuto = mqttService.isAutoMode;
-    final isDark = themeService.isDarkMode;
-    final username = AuthService().username.isNotEmpty
-        ? AuthService().username
-        : 'Pengguna';
-
-    final cardBg = isDark ? const Color(0xFF131C2E) : Colors.white;
-    final cardBorder = isDark
-        ? const Color(0xFF24324A)
-        : const Color(0xFFE2E8F0);
-    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
-    final textSecondary = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
-    final accentColor = isDark
-        ? const Color(0xFF00E5FF)
-        : const Color(0xFF0284C7);
-
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. TOP HERO BANNER CARD
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: isDark
-                    ? [const Color(0xFF16233B), const Color(0xFF0F172A)]
-                    : [const Color(0xFF084B83), const Color(0xFF022B42)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: accentColor.withValues(alpha: 0.2),
-                  blurRadius: 15,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Text(
-                        'DASHBOARD MONITORING',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Selamat Datang, ${username.toUpperCase()}! 👋',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 240),
-                      child: const Text(
-                        'Sistem Monitoring Tandon Air dan Pompa Otomatis berbasis IoT.',
-                        style: TextStyle(
-                          color: Color(0xFFBAE6FD),
-                          fontSize: 12,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+      padding: const EdgeInsets.all(AppSpacing.x6),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppSpacing.contentMaxWidth,
           ),
-          const SizedBox(height: 14),
-
-          // 4. PRIORITAS TASK / ALERT CARD
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: accentColor, width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: accentColor.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.assignment_turned_in_outlined,
-                    color: accentColor,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              'PRIORITAS: KONTROL',
-                              style: TextStyle(
-                                color: Color(0xFFB45309),
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.green.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              isAuto
-                                  ? 'Kontrol otomatis: AKTIF'
-                                  : 'Kontrol otomatis: NONAKTIF',
-                              style: TextStyle(
-                                color: isAuto ? Colors.green : Colors.grey,
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Status Tandon Air & Pompa',
-                        style: TextStyle(
-                          color: textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Level Air: ${waterLevel.toStringAsFixed(1)}% | Status Pompa: ${isPumpOn ? "MENYALA" : "MATI"}',
-                        style: TextStyle(color: textSecondary, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                ElevatedButton(
-                  onPressed: () {
-                    mqttService.togglePump();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accentColor,
-                    foregroundColor: isDark ? Colors.black : Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        isPumpOn ? 'Matikan ->' : 'Nyalakan ->',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 5. TAB SELECTOR BAR
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _buildTabButton(
-                    0,
-                    Icons.menu_book_rounded,
-                    'Overview Tandon',
-                    isDark,
-                  ),
-                ),
-                Expanded(
-                  child: _buildTabButton(
-                    1,
-                    Icons.history_toggle_off_rounded,
-                    'Timeline Telemetri',
-                    isDark,
-                  ),
-                ),
-                Expanded(
-                  child: _buildTabButton(
-                    2,
-                    Icons.sensors_rounded,
-                    'Sensor IoT',
-                    isDark,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 6. MAIN CONTENT SECTION BASED ON SELECTED TAB
-          if (_activeTab == 0) ...[
-            // Central Tank Visual
-            Center(
-              child: TankView(
-                waterLevel: waterLevel,
-                capacityLiters: capacity,
-                isPumpOn: isPumpOn,
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Header "Daftar Tandon / Parameter IoT"
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.crop_square_rounded,
-                        color: accentColor,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Daftar Parameter Tandon',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '8 Parameter',
-                    style: TextStyle(
-                      color: accentColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Grid Cards
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.45,
-              children: [
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'LEVEL AIR TANDON',
-                  value: '${waterLevel.toStringAsFixed(1)} %',
-                  icon: Icons.water_drop_outlined,
-                  accentColor: accentColor,
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'VOLUME AIR',
-                  value: '${volume.toStringAsFixed(0)} Liters',
-                  icon: Icons.opacity_outlined,
-                  accentColor: isDark
-                      ? const Color(0xFF38BDF8)
-                      : const Color(0xFF0369A1),
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'SUHU AIR TANDON',
-                  value: '${temp.toStringAsFixed(1)} °C',
-                  icon: Icons.thermostat_outlined,
-                  accentColor: Colors.amber,
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'STATUS POMPA AIR',
-                  value: isPumpOn ? 'MENYALA' : 'MATI',
-                  icon: Icons.power_settings_new_outlined,
-                  accentColor: isPumpOn ? Colors.green : Colors.redAccent,
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'MODE KONTROL',
-                  value: isAuto ? 'OTOMATIS' : 'MANUAL',
-                  icon: Icons.tune_outlined,
-                  accentColor: accentColor,
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'KAPASITAS MAX',
-                  value: '${capacity.toInt()} Liters',
-                  icon: Icons.format_list_numbered_outlined,
-                  accentColor: isDark
-                      ? const Color(0xFF38BDF8)
-                      : const Color(0xFF0369A1),
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-                _buildCourseStyleCard(
-                  code: '',
-                  title: 'STATUS BROKER',
-                  value: mqttService.connectionStatus,
-                  icon: Icons.wifi_outlined,
-                  accentColor: mqttService.lastError != null
-                      ? Colors.redAccent
-                      : mqttService.isConnected
-                      ? Colors.green
-                      : Colors.orange,
-                  cardBg: cardBg,
-                  cardBorder: cardBorder,
-                  textPrimary: textPrimary,
-                ),
-              ],
-            ),
-            if (mqttService.lastError != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Colors.redAccent.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Text(
-                  'MQTT gagal: ${mqttService.lastError}',
-                  style: TextStyle(color: textPrimary, fontSize: 12),
-                ),
-              ),
-            ],
-          ] else if (_activeTab == 1) ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Riwayat Log Real-Time',
-                    style: TextStyle(
-                      color: textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ...mqttService.historyLogs
-                      .take(10)
-                      .map(
-                        (log) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(context),
+              const SizedBox(height: AppSpacing.x4),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >=
+                      AppSpacing.dashboardWideBreakpoint) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Column(
                             children: [
-                              Text(
-                                log.formattedTime,
-                                style: TextStyle(
-                                  color: textPrimary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                '${log.waterLevel}%',
-                                style: TextStyle(
-                                  color: accentColor,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                '${log.temperature} °C',
-                                style: TextStyle(color: textSecondary),
-                              ),
+                              _HeroCard(),
+                              const SizedBox(height: AppSpacing.x4),
+                              _buildSegmentedControl(),
                             ],
                           ),
                         ),
-                      ),
-                ],
+                        const SizedBox(width: AppSpacing.x4),
+                        Expanded(child: _buildTabContent(context)),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _HeroCard(),
+                      const SizedBox(height: AppSpacing.x4),
+                      _buildSegmentedControl(),
+                      const SizedBox(height: AppSpacing.x4),
+                      _buildTabContent(context),
+                    ],
+                  );
+                },
               ),
-            ),
-          ] else ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: cardBorder),
+              const SizedBox(height: AppSpacing.x6),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final username = AuthService().username;
+
+    return Row(
+      children: [
+        Builder(
+          builder: (context) => IconButton(
+            tooltip: 'Buka menu',
+            onPressed: () => Scaffold.of(context).openDrawer(),
+            icon: const Icon(Icons.menu_rounded),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Selamat datang, Admin',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Informasi Sensor IoT ESP32 / Water Level',
-                    style: TextStyle(
-                      color: textPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '• Sensor Ultrasonik HC-SR04 untuk pengukuran ketinggian air.',
-                    style: TextStyle(color: textSecondary),
-                  ),
-                  Text(
-                    '• Sensor Suhu DS18B20 Waterproof untuk monitoring suhu tandon.',
-                    style: TextStyle(color: textSecondary),
-                  ),
-                  Text(
-                    '• Relay Module 5V untuk aktivasi sakelar otomatis pompa air.',
-                    style: TextStyle(color: textSecondary),
-                  ),
-                ],
+              const SizedBox(height: AppSpacing.x1),
+              Text(
+                _dateTimeLabel(_currentTime),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.extension<AppThemeColors>()!.textSecondary,
+                ),
               ),
-            ),
+            ],
+          ),
+        ),
+        PopupMenuButton<ThemeMode>(
+          tooltip: 'Pilih tema',
+          initialValue: themeService.themeMode,
+          onSelected: themeService.setThemeMode,
+          icon: Icon(
+            theme.brightness == Brightness.dark
+                ? Icons.dark_mode_outlined
+                : Icons.light_mode_outlined,
+          ),
+          itemBuilder: (context) => const [
+            PopupMenuItem(value: ThemeMode.system, child: Text('Ikuti sistem')),
+            PopupMenuItem(value: ThemeMode.light, child: Text('Terang')),
+            PopupMenuItem(value: ThemeMode.dark, child: Text('Gelap')),
           ],
-          const SizedBox(height: 20),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        CircleAvatar(
+          radius: AppSpacing.x4,
+          backgroundColor: scheme.primary.withValues(alpha: 0.12),
+          foregroundColor: scheme.primary,
+          child: Text(
+            username.isNotEmpty ? username.characters.first.toUpperCase() : 'A',
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _dateTimeLabel(DateTime now) {
+    final wib = now.toUtc().add(const Duration(hours: 7));
+    const weekdays = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    const months = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    final hour = wib.hour.toString().padLeft(2, '0');
+    final minute = wib.minute.toString().padLeft(2, '0');
+    return '${weekdays[wib.weekday - 1]}, ${wib.day} '
+        '${months[wib.month - 1]} · $hour:$minute WIB';
+  }
+
+  Widget _buildSegmentedControl() {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SegmentedButton<int>(
+        showSelectedIcon: false,
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          padding: WidgetStateProperty.all(
+            const EdgeInsets.symmetric(
+              horizontal: AppSpacing.x4,
+              vertical: AppSpacing.x2,
+            ),
+          ),
+        ),
+        segments: const [
+          ButtonSegment(
+            value: 0,
+            icon: Icon(Icons.dashboard_outlined),
+            label: Text('Overview'),
+          ),
+          ButtonSegment(
+            value: 1,
+            icon: Icon(Icons.show_chart_rounded),
+            label: Text('Telemetri'),
+          ),
+          ButtonSegment(
+            value: 2,
+            icon: Icon(Icons.sensors_outlined),
+            label: Text('Sensor'),
+          ),
+        ],
+        selected: {_activeTab},
+        onSelectionChanged: (selection) {
+          setState(() => _activeTab = selection.first);
+        },
+      ),
+    );
+  }
+
+  Widget _buildTabContent(BuildContext context) {
+    return switch (_activeTab) {
+      0 => _buildParameterSection(context),
+      1 => _buildTelemetry(context),
+      _ => _buildSensorInfo(context),
+    };
+  }
+
+  Widget _buildParameterSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+    final logs = mqttService.historyLogs.reversed.toList();
+
+    final parameters = [
+      _Parameter(
+        title: 'Level air',
+        value: mqttService.hasData
+            ? mqttService.waterLevel.toStringAsFixed(1)
+            : '—',
+        unit: '%',
+        icon: Icons.water_drop_outlined,
+        values: [for (final log in logs) log.waterLevel],
+      ),
+      _Parameter(
+        title: 'Volume air',
+        value: mqttService.hasData
+            ? mqttService.waterVolume.toStringAsFixed(0)
+            : '—',
+        unit: 'L',
+        icon: Icons.opacity_outlined,
+        values: [
+          for (final log in logs)
+            log.waterLevel / 100 * mqttService.capacityLiters,
+        ],
+      ),
+      _Parameter(
+        title: 'Suhu air',
+        value: mqttService.hasData
+            ? mqttService.temperature.toStringAsFixed(1)
+            : '—',
+        unit: '°C',
+        icon: Icons.thermostat_outlined,
+        values: [for (final log in logs) log.temperature],
+      ),
+      _Parameter(
+        title: 'Debit',
+        value: mqttService.hasData
+            ? mqttService.flowRate.toStringAsFixed(1)
+            : '—',
+        unit: 'L/m',
+        icon: Icons.waterfall_chart_outlined,
+        values: const [],
+      ),
+      _Parameter(
+        title: 'Status pompa',
+        value: mqttService.hasData
+            ? (mqttService.isPumpOn ? 'NYALA' : 'MATI')
+            : '—',
+        icon: Icons.power_settings_new_rounded,
+        valueColor: mqttService.isPumpOn ? palette.success : null,
+        values: [for (final log in logs) log.pumpStatus ? 1 : 0],
+      ),
+      _Parameter(
+        title: 'Mode kontrol',
+        value: mqttService.isAutoMode ? 'Otomatis' : 'Manual',
+        icon: Icons.tune_rounded,
+        valueColor: mqttService.isAutoMode ? palette.success : null,
+        values: const [],
+      ),
+      _Parameter(
+        title: 'Kapasitas tandon',
+        value: mqttService.capacityLiters.toStringAsFixed(0),
+        unit: 'L',
+        icon: Icons.straighten_rounded,
+        values: const [],
+      ),
+      _Parameter(
+        title: 'Koneksi perangkat',
+        value: mqttService.connectionStatus,
+        icon: Icons.wifi_outlined,
+        valueColor: mqttService.lastError != null
+            ? palette.danger
+            : mqttService.isConnected
+            ? palette.success
+            : palette.warning,
+        values: const [],
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Parameter tandon', style: theme.textTheme.titleLarge),
+        const SizedBox(height: AppSpacing.x3),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 440 ? 2 : 1;
+            return GridView.builder(
+              itemCount: parameters.length,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: AppSpacing.x4,
+                mainAxisSpacing: AppSpacing.x4,
+                mainAxisExtent: 164,
+              ),
+              itemBuilder: (context, index) =>
+                  _ParameterCard(parameter: parameters[index]),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTelemetry(BuildContext context) {
+    final theme = Theme.of(context);
+    final logs = mqttService.historyLogs.reversed.toList();
+
+    if (logs.isEmpty) {
+      return _EmptyPanel(
+        icon: Icons.show_chart_rounded,
+        title: 'Belum ada data telemetri',
+        message: 'Data terbaru akan muncul saat perangkat terhubung.',
+      );
+    }
+
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.x6),
+            child: Text('Telemetri terbaru', style: theme.textTheme.titleLarge),
+          ),
+          for (final log in logs.reversed.take(12))
+            ListTile(
+              leading: Icon(
+                Icons.circle,
+                size: AppSpacing.x2,
+                color: theme.colorScheme.primary,
+              ),
+              title: Text('Level ${log.waterLevel}%'),
+              subtitle: Text('${log.formattedTime} · ${log.temperature} °C'),
+              trailing: Text(
+                log.pumpStatus ? 'Pompa nyala' : 'Pompa mati',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildTabButton(int index, IconData icon, String label, bool isDark) {
-    final isSelected = _activeTab == index;
+  Widget _buildSensorInfo(BuildContext context) {
+    final theme = Theme.of(context);
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _activeTab = index;
-        });
-      },
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? const Color(0xFF00E5FF) : const Color(0xFF084B83))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isSelected
-                  ? (isDark ? Colors.black : Colors.white)
-                  : (isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B)),
+            Text('Sensor IoT', style: theme.textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.x3),
+            const _SensorItem(
+              icon: Icons.water_outlined,
+              text: 'Sensor ultrasonik HC-SR04 mengukur ketinggian air.',
             ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: isSelected
-                      ? (isDark ? Colors.black : Colors.white)
-                      : (isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
+            const _SensorItem(
+              icon: Icons.device_thermostat_outlined,
+              text: 'Sensor DS18B20 memantau suhu air tandon.',
+            ),
+            const _SensorItem(
+              icon: Icons.electrical_services_outlined,
+              text: 'Modul relay mengendalikan pompa secara otomatis.',
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildCourseStyleCard({
-    required String code,
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color accentColor,
-    required Color cardBg,
-    required Color cardBorder,
-    required Color textPrimary,
-    bool isToggle = false,
-    VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isToggle ? accentColor : cardBorder,
-            width: isToggle ? 1.5 : 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 8,
-            ),
-          ],
-        ),
+class _HeroCard extends StatelessWidget {
+  const _HeroCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+    final isPumpOn = MqttService().isPumpOn;
+    final isAutomatic = MqttService().isAutoMode;
+    final isOffline = !MqttService().isConnected && !MqttService().isConnecting;
+    final service = MqttService();
+    final warning = _warningFor(service);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'VOLUME TANDON',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                ),
+                Icon(
+                  Icons.water_drop_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.x4),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final showSideMetrics =
+                    constraints.maxWidth >= AppSpacing.tankWidth + 180;
+                final gauge = MqttService().hasData
+                    ? TankView(
+                        waterLevel: MqttService().waterLevel,
+                        capacityLiters: MqttService().capacityLiters,
+                        isPumpOn: isPumpOn,
+                      )
+                    : MqttService().isConnecting
+                    ? const _GaugeSkeleton()
+                    : _EmptyPanel(
+                        compact: true,
+                        icon: Icons.sensors_off_outlined,
+                        title: 'Data belum tersedia',
+                        message:
+                            'Perangkat offline atau belum mengirim telemetri.',
+                      );
+                final metrics = _KeyMetrics(
+                  temperature: MqttService().hasData
+                      ? '${MqttService().temperature.toStringAsFixed(1)}°'
+                      : '—',
+                  flowRate: MqttService().hasData
+                      ? MqttService().flowRate.toStringAsFixed(1)
+                      : '—',
+                  pumpOn: isPumpOn,
+                  hasData: MqttService().hasData,
+                );
+
+                if (showSideMetrics) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: Center(child: gauge)),
+                      const SizedBox(width: AppSpacing.x4),
+                      Expanded(child: metrics),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    Center(child: gauge),
+                    const SizedBox(height: AppSpacing.x4),
+                    metrics,
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.x4),
+            Divider(color: palette.border),
+            const SizedBox(height: AppSpacing.x2),
+            Wrap(
+              spacing: AppSpacing.x4,
+              runSpacing: AppSpacing.x2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _StatusLabel(
+                  color: isAutomatic ? palette.success : palette.textSecondary,
+                  text: 'Mode otomatis: ${isAutomatic ? 'aktif' : 'nonaktif'}',
+                ),
+                Text(
+                  _updatedLabel(MqttService().lastUpdate),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            if (warning != null || isOffline) ...[
+              const SizedBox(height: AppSpacing.x3),
+              _WarningBanner(
+                message:
+                    warning ??
+                    MqttService().lastError ??
+                    'Perangkat sedang offline.',
+                isError: service.lastError != null,
+                onRetry: _retryDashboardConnection,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String? _warningFor(MqttService service) {
+  if (service.lastError != null) return service.lastError;
+  if (!service.isConnecting && !service.isConnected) {
+    return 'Perangkat sedang offline. Data belum diperbarui.';
+  }
+  if (service.hasData && service.waterLevel <= service.minThreshold) {
+    return 'Level air rendah, periksa kondisi tandon.';
+  }
+  if (service.hasData && service.temperature >= service.batasSuhu) {
+    return 'Suhu air melewati batas yang ditentukan.';
+  }
+  return null;
+}
+
+Future<void> _retryDashboardConnection() async {
+  final service = MqttService();
+  await Future.wait([service.loadLatestFromServer(), service.connectMqtt()]);
+}
+
+String _updatedLabel(DateTime? lastUpdate) {
+  if (lastUpdate == null) return 'Waktu pembaruan belum tersedia';
+  final elapsed = DateTime.now().difference(lastUpdate);
+  if (elapsed.inSeconds < 60) {
+    return 'Diperbarui ${math.max(0, elapsed.inSeconds)} detik lalu';
+  }
+  if (elapsed.inMinutes < 60) {
+    return 'Diperbarui ${elapsed.inMinutes} menit lalu';
+  }
+  return 'Diperbarui ${elapsed.inHours} jam lalu';
+}
+
+class _KeyMetrics extends StatelessWidget {
+  const _KeyMetrics({
+    required this.temperature,
+    required this.flowRate,
+    required this.pumpOn,
+    required this.hasData,
+  });
+
+  final String temperature;
+  final String flowRate;
+  final bool pumpOn;
+  final bool hasData;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _KeyMetric(
+          label: 'Suhu',
+          value: temperature,
+          color: theme.colorScheme.primary,
+        ),
+        const SizedBox(height: AppSpacing.x4),
+        _KeyMetric(
+          label: 'Debit',
+          value: '$flowRate L/m',
+          color: theme.colorScheme.primary,
+        ),
+        const SizedBox(height: AppSpacing.x4),
+        _KeyMetric(
+          label: 'Status pompa',
+          value: hasData ? (pumpOn ? 'NYALA' : 'MATI') : '—',
+          color: hasData && pumpOn ? palette.success : palette.textSecondary,
+          showDot: hasData,
+        ),
+      ],
+    );
+  }
+}
+
+class _KeyMetric extends StatelessWidget {
+  const _KeyMetric({
+    required this.label,
+    required this.value,
+    required this.color,
+    this.showDot = false,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+  final bool showDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.extension<AppThemeColors>()!.textSecondary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x1),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showDot) ...[
+              Container(
+                width: AppSpacing.x2,
+                height: AppSpacing.x2,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: AppSpacing.x2),
+            ],
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Text(
+                value,
+                key: ValueKey(value),
+                style: theme.textTheme.titleLarge?.copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Parameter {
+  const _Parameter({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.values,
+    this.unit,
+    this.valueColor,
+  });
+
+  final String title;
+  final String value;
+  final String? unit;
+  final IconData icon;
+  final List<num> values;
+  final Color? valueColor;
+}
+
+class _ParameterCard extends StatelessWidget {
+  const _ParameterCard({required this.parameter});
+
+  final _Parameter parameter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final palette = theme.extension<AppThemeColors>()!;
+    final valueColor = parameter.valueColor ?? scheme.onSurface;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(6),
+                  width: AppSpacing.x8,
+                  height: AppSpacing.x8,
                   decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
+                    color: scheme.primary.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, color: accentColor, size: 16),
+                  child: Icon(parameter.icon, color: scheme.primary),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    code,
-                    style: TextStyle(
-                      color: accentColor,
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
+                const Spacer(),
+                SizedBox(
+                  width: 76,
+                  height: AppSpacing.x6,
+                  child: CustomPaint(
+                    painter: _SparklinePainter(
+                      values: parameter.values,
+                      lineColor: scheme.primary,
+                      emptyColor: palette.border,
                     ),
                   ),
                 ),
               ],
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            const Spacer(),
+            Text(
+              parameter.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x1),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: textPrimary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: accentColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: Text(
+                      parameter.value,
+                      key: ValueKey(parameter.value),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: valueColor,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 12,
-                      color: Color(0xFF94A3B8),
-                    ),
-                  ],
+                  ),
                 ),
+                if (parameter.unit != null) ...[
+                  const SizedBox(width: AppSpacing.x1),
+                  Text(
+                    parameter.unit!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SparklinePainter extends CustomPainter {
+  const _SparklinePainter({
+    required this.values,
+    required this.lineColor,
+    required this.emptyColor,
+  });
+
+  final List<num> values;
+  final Color lineColor;
+  final Color emptyColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = values.isEmpty ? emptyColor : lineColor
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    if (values.length < 2) {
+      canvas.drawLine(
+        Offset(0, size.height / 2),
+        Offset(size.width, size.height / 2),
+        paint,
+      );
+      return;
+    }
+
+    final numericValues = values.map((value) => value.toDouble()).toList();
+    final minValue = numericValues.reduce(math.min);
+    final maxValue = numericValues.reduce(math.max);
+    final span = math.max(maxValue - minValue, 1);
+    final path = Path();
+
+    for (var index = 0; index < numericValues.length; index++) {
+      final x = size.width * index / (numericValues.length - 1);
+      final y =
+          size.height -
+          ((numericValues[index] - minValue) / span * size.height * 0.8) -
+          size.height * 0.1;
+      if (index == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
+      oldDelegate.values != values ||
+      oldDelegate.lineColor != lineColor ||
+      oldDelegate.emptyColor != emptyColor;
+}
+
+class _GaugeSkeleton extends StatelessWidget {
+  const _GaugeSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).extension<AppThemeColors>()!.surfaceAlt;
+    return Container(
+      width: AppSpacing.tankWidth,
+      height: AppSpacing.tankHeight,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(AppSpacing.panelRadius),
+      ),
+    );
+  }
+}
+
+class _EmptyPanel extends StatelessWidget {
+  const _EmptyPanel({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? AppSpacing.x2 : AppSpacing.x6,
+        vertical: compact ? AppSpacing.x6 : AppSpacing.x8,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: compact ? AppSpacing.largeIconSize : AppSpacing.x8,
+            color: palette.textSecondary,
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: palette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WarningBanner extends StatelessWidget {
+  const _WarningBanner({
+    required this.message,
+    required this.isError,
+    required this.onRetry,
+  });
+
+  final String message;
+  final bool isError;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+    final color = isError ? palette.danger : palette.warning;
+
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.x3,
+        AppSpacing.x2,
+        AppSpacing.x2,
+        AppSpacing.x2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline_rounded, color: color, size: AppSpacing.x6),
+          const SizedBox(width: AppSpacing.x2),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusLabel extends StatelessWidget {
+  const _StatusLabel({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: AppSpacing.x2,
+          height: AppSpacing.x2,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        Text(
+          text,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+}
+
+class _SensorItem extends StatelessWidget {
+  const _SensorItem({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSpacing.x3),
+          Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+        ],
       ),
     );
   }

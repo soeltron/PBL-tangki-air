@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
-import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
 
 class FillingHistoryPage extends StatefulWidget {
   const FillingHistoryPage({super.key});
@@ -77,11 +77,9 @@ class _FillingHistoryPageState extends State<FillingHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = ThemeService().isDarkMode;
-    final primary = isDark ? Colors.white : const Color(0xFF0F172A);
-    final secondary = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.onSurface;
+    final secondary = theme.extension<AppThemeColors>()!.textSecondary;
 
     return RefreshIndicator(
       onRefresh: () => _loadPage(_currentPage),
@@ -136,7 +134,7 @@ class _FillingHistoryPageState extends State<FillingHistoryPage> {
                 else
                   for (final filling in _fillings)
                     Card(
-                      color: isDark ? const Color(0xFF131C2E) : Colors.white,
+                      color: theme.colorScheme.surface,
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Column(
@@ -226,9 +224,7 @@ class _Measurement extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     '$label: $value',
     style: TextStyle(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFFCBD5E1)
-          : const Color(0xFF334155),
+      color: Theme.of(context).colorScheme.onSurface,
       fontSize: 12,
     ),
   );

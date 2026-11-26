@@ -4,7 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
-import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
 
 class StatisticsPage extends StatefulWidget {
   const StatisticsPage({super.key});
@@ -61,18 +61,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = ThemeService().isDarkMode;
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final secondaryColor = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
+    final theme = Theme.of(context);
+    final textColor = theme.colorScheme.onSurface;
+    final secondaryColor = theme.extension<AppThemeColors>()!.textSecondary;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildFilters(isDark, textColor),
+          _buildFilters(textColor),
           const SizedBox(height: 18),
           Text(
             'Ringkasan $_device',
@@ -83,7 +81,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ),
           ),
           const SizedBox(height: 10),
-          _buildSummary(isDark, textColor, secondaryColor),
+          _buildSummary(textColor, secondaryColor),
           const SizedBox(height: 22),
           if (_isLoading)
             const Center(
@@ -125,7 +123,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
               prefix: 'level',
               points: _points,
               range: _range,
-              isDark: isDark,
             ),
             const SizedBox(height: 12),
             _MetricChart(
@@ -134,7 +131,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
               prefix: 'suhu',
               points: _points,
               range: _range,
-              isDark: isDark,
             ),
             const SizedBox(height: 12),
             _MetricChart(
@@ -143,7 +139,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
               prefix: 'debit',
               points: _points,
               range: _range,
-              isDark: isDark,
             ),
           ],
         ],
@@ -151,15 +146,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
     );
   }
 
-  Widget _buildFilters(bool isDark, Color textColor) {
-    final borderColor = isDark
-        ? const Color(0xFF24324A)
-        : const Color(0xFFE2E8F0);
+  Widget _buildFilters(Color textColor) {
+    final theme = Theme.of(context);
+    final borderColor = theme.extension<AppThemeColors>()!.border;
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF131C2E) : Colors.white,
+        color: theme.colorScheme.surface,
         border: Border.all(color: borderColor),
         borderRadius: BorderRadius.circular(16),
       ),
@@ -204,9 +198,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
     );
   }
 
-  Widget _buildSummary(bool isDark, Color textColor, Color secondaryColor) {
+  Widget _buildSummary(Color textColor, Color secondaryColor) {
     final width = MediaQuery.sizeOf(context).width;
     final cardWidth = (width - 44) / 2;
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
     const metrics = [
       ('Level Air', 'level', '%'),
       ('Suhu', 'suhu', '°C'),
@@ -223,12 +219,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF131C2E) : Colors.white,
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF24324A)
-                      : const Color(0xFFE2E8F0),
-                ),
+                color: theme.colorScheme.surface,
+                border: Border.all(color: palette.border),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Column(
@@ -279,7 +271,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
         child: Column(
           children: [
-            Icon(icon, size: 42, color: const Color(0xFF0284C7)),
+            Icon(icon, size: 42, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 10),
             Text(
               message,
@@ -329,7 +321,6 @@ class _MetricChart extends StatelessWidget {
     required this.prefix,
     required this.points,
     required this.range,
-    required this.isDark,
   });
 
   final String title;
@@ -337,27 +328,25 @@ class _MetricChart extends StatelessWidget {
   final String prefix;
   final List<Map<String, dynamic>> points;
   final String range;
-  final bool isDark;
-
-  static const _series = [
-    ('Rata-rata', 'avg', Color(0xFF0284C7)),
-    ('Minimum', 'min', Color(0xFF16A34A)),
-    ('Maksimum', 'max', Color(0xFFF97316)),
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final secondaryColor = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+    final textColor = theme.colorScheme.onSurface;
+    final secondaryColor = palette.textSecondary;
+    final series = [
+      ('Rata-rata', 'avg', theme.colorScheme.primary),
+      ('Minimum', 'min', palette.success),
+      ('Maksimum', 'max', palette.warning),
+    ];
     final spots = [
-      for (final (_, key, _) in _series) _makeSpots('${key}_$prefix'),
+      for (final (_, key, _) in series) _makeSpots('${key}_$prefix'),
     ];
     final allValues = spots.expand((series) => series).map((spot) => spot.y);
 
     if (allValues.isEmpty) {
       return _chartCard(
+        context,
         textColor,
         secondaryColor,
         const SizedBox(
@@ -377,13 +366,13 @@ class _MetricChart extends StatelessWidget {
     final lineBars = <LineChartBarData>[];
     final visibleColors = <Color>[];
 
-    for (var index = 0; index < _series.length; index++) {
+    for (var index = 0; index < series.length; index++) {
       if (spots[index].isEmpty) continue;
-      visibleColors.add(_series[index].$3);
+      visibleColors.add(series[index].$3);
       lineBars.add(
         LineChartBarData(
           spots: spots[index],
-          color: _series[index].$3,
+          color: series[index].$3,
           isCurved: false,
           barWidth: 2,
           dotData: const FlDotData(show: false),
@@ -393,6 +382,7 @@ class _MetricChart extends StatelessWidget {
     }
 
     return _chartCard(
+      context,
       textColor,
       secondaryColor,
       Column(
@@ -409,12 +399,8 @@ class _MetricChart extends StatelessWidget {
                 gridData: FlGridData(
                   drawVerticalLine: false,
                   horizontalInterval: interval,
-                  getDrawingHorizontalLine: (_) => FlLine(
-                    color: isDark
-                        ? const Color(0xFF24324A)
-                        : const Color(0xFFE2E8F0),
-                    strokeWidth: 1,
-                  ),
+                  getDrawingHorizontalLine: (_) =>
+                      FlLine(color: palette.border, strokeWidth: 1),
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
@@ -481,7 +467,7 @@ class _MetricChart extends StatelessWidget {
           Wrap(
             spacing: 14,
             children: [
-              for (final (label, _, color) in _series)
+              for (final (label, _, color) in series)
                 _LegendItem(
                   label: label,
                   color: color,
@@ -494,13 +480,18 @@ class _MetricChart extends StatelessWidget {
     );
   }
 
-  Widget _chartCard(Color textColor, Color secondaryColor, Widget child) {
+  Widget _chartCard(
+    BuildContext context,
+    Color textColor,
+    Color secondaryColor,
+    Widget child,
+  ) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF131C2E) : Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         border: Border.all(
-          color: isDark ? const Color(0xFF24324A) : const Color(0xFFE2E8F0),
+          color: Theme.of(context).extension<AppThemeColors>()!.border,
         ),
         borderRadius: BorderRadius.circular(16),
       ),

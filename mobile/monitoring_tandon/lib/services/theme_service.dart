@@ -7,18 +7,30 @@ class ThemeService extends ChangeNotifier {
   ThemeService._internal();
 
   static const _themeKey = 'isDarkMode';
+  static const _themeModeKey = 'themeMode';
 
   ThemeMode _themeMode = ThemeMode.light;
 
   ThemeMode get themeMode => _themeMode;
-  bool get isDarkMode => _themeMode == ThemeMode.dark;
+  bool get isDarkMode =>
+      _themeMode == ThemeMode.dark ||
+      (_themeMode == ThemeMode.system &&
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark);
 
   Future<void> load() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      _themeMode = preferences.getBool(_themeKey) == true
-          ? ThemeMode.dark
-          : ThemeMode.light;
+      final savedMode = preferences.getString(_themeModeKey);
+      _themeMode = switch (savedMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        'system' => ThemeMode.system,
+        _ =>
+          preferences.getBool(_themeKey) == true
+              ? ThemeMode.dark
+              : ThemeMode.light,
+      };
     } catch (error) {
       debugPrint('Failed to load theme preference: $error');
     }
@@ -30,11 +42,18 @@ class ThemeService extends ChangeNotifier {
   }
 
   Future<void> setDarkMode(bool isDark) async {
-    _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
+    await setThemeMode(isDark ? ThemeMode.dark : ThemeMode.light);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
     notifyListeners();
     try {
       final preferences = await SharedPreferences.getInstance();
-      await preferences.setBool(_themeKey, isDark);
+      await preferences.setString(_themeModeKey, mode.name);
+      if (mode != ThemeMode.system) {
+        await preferences.setBool(_themeKey, mode == ThemeMode.dark);
+      }
     } catch (error) {
       debugPrint('Failed to save theme preference: $error');
     }

@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../services/api_service.dart';
+import '../services/auth_service.dart';
 import '../services/mqtt_service.dart';
 import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
+import '../widgets/manual_pump_toggle.dart';
 
 class ControlPage extends StatefulWidget {
   const ControlPage({super.key});
@@ -12,38 +18,130 @@ class ControlPage extends StatefulWidget {
 
 class _ControlPageState extends State<ControlPage> {
   final mqttService = MqttService();
+  final authService = AuthService();
   final themeService = ThemeService();
+  bool _settingsLoaded = false;
+  bool _isSavingAutomaticPump = false;
+  bool _isWaitingForDevice = false;
+  bool _pumpOnAtCommand = false;
+  String? _commandMessage;
+  Timer? _commandTimer;
+  Timer? _freshnessTimer;
 
   @override
   void initState() {
     super.initState();
     mqttService.addListener(_onUpdate);
     themeService.addListener(_onUpdate);
+    _freshnessTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) setState(() {});
+    });
+    _loadSettings();
   }
 
   @override
   void dispose() {
     mqttService.removeListener(_onUpdate);
     themeService.removeListener(_onUpdate);
+    _commandTimer?.cancel();
+    _freshnessTimer?.cancel();
     super.dispose();
   }
 
   void _onUpdate() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_isWaitingForDevice &&
+        mqttService.hasPumpStatus &&
+        mqttService.isPumpOn != _pumpOnAtCommand) {
+      _commandTimer?.cancel();
+      _isWaitingForDevice = false;
+      _commandMessage = null;
+    } else if (_commandMessage == 'Perangkat belum merespons' &&
+        mqttService.hasPumpStatus &&
+        mqttService.isPumpOn != _pumpOnAtCommand) {
+      _commandMessage = null;
+    }
+    setState(() {});
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await ApiService.getSettings();
+      if (!mounted) return;
+      mqttService.applyServerSettings(settings);
+      setState(() => _settingsLoaded = true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ApiService.pumpCommandErrorMessage(error))),
+      );
+    }
+  }
+
+  Future<void> _setAutomaticPump(bool value) async {
+    setState(() => _isSavingAutomaticPump = true);
+    try {
+      final settings = await ApiService.updateSettings({
+        'automatic_pump': value,
+      });
+      if (!mounted) return;
+      mqttService.applyServerSettings(settings);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Mode otomatis berhasil diperbarui.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ApiService.pumpCommandErrorMessage(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _isSavingAutomaticPump = false);
+    }
+  }
+
+  Future<void> _sendPumpCommand() async {
+    _pumpOnAtCommand = mqttService.isPumpOn;
+    setState(() {
+      _isWaitingForDevice = true;
+      _commandMessage = null;
+    });
+    _commandTimer?.cancel();
+    _commandTimer = Timer(const Duration(seconds: 10), () {
+      if (!mounted || !_isWaitingForDevice) return;
+      setState(() {
+        _isWaitingForDevice = false;
+        _commandMessage = 'Perangkat belum merespons';
+      });
+    });
+
+    try {
+      await ApiService.sendPumpCommand(_pumpOnAtCommand ? 'off' : 'on');
+    } catch (error) {
+      if (!mounted) return;
+      _commandTimer?.cancel();
+      final message = ApiService.pumpCommandErrorMessage(error);
+      setState(() {
+        _isWaitingForDevice = false;
+        _commandMessage = message;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = themeService.isDarkMode;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final palette = theme.extension<AppThemeColors>()!;
     final isAuto = mqttService.isAutoMode;
     final pumpOn = mqttService.isPumpOn;
-    final accent = isDark ? const Color(0xFF00E5FF) : const Color(0xFF0284C7);
-    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
-    final textSecondary = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
-    final card = isDark ? const Color(0xFF131C2E) : Colors.white;
-    final border = isDark ? const Color(0xFF24324A) : const Color(0xFFE2E8F0);
+    final isAdmin = authService.isAdmin;
+    final accent = scheme.primary;
+    final textPrimary = scheme.onSurface;
+    final textSecondary = palette.textSecondary;
+    final card = scheme.surface;
+    final border = palette.border;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -80,20 +178,65 @@ class _ControlPageState extends State<ControlPage> {
                   ],
                 ),
               ),
-              Switch(
-                value: isAuto,
-                activeThumbColor: accent,
-                onChanged: (_) => mqttService.toggleAutoMode(),
-              ),
+              if (_isSavingAutomaticPump)
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                Switch(
+                  value: isAuto,
+                  activeThumbColor: accent,
+                  onChanged: _settingsLoaded ? _setAutomaticPump : null,
+                ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Text(
-            'Mode otomatis pada layar ini belum mengirim perintah ke pompa fisik. '
-            'Perlu dukungan firmware perangkat untuk kontrol langsung.',
-            style: TextStyle(color: textSecondary, fontSize: 12),
+        Container(
+          margin: const EdgeInsets.only(top: 16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Kontrol manual',
+                style: TextStyle(
+                  color: textPrimary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ManualPumpToggle(
+                isPumpOn: pumpOn,
+                isSettingsLoaded: _settingsLoaded,
+                isAutomatic: isAuto,
+                isAdmin: isAdmin,
+                isDeviceOnline: mqttService.isPumpStatusOnline,
+                isWaiting: _isWaitingForDevice,
+                onPressed: _sendPumpCommand,
+              ),
+              if (_commandMessage != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _commandMessage!,
+                  style: TextStyle(
+                    color:
+                        _commandMessage ==
+                            'Perintah terkirim, menunggu perangkat'
+                        ? palette.success
+                        : palette.danger,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -120,13 +263,13 @@ class _ControlPageState extends State<ControlPage> {
                     ? Icons.water_drop_rounded
                     : Icons.power_settings_new_rounded,
                 size: 56,
-                color: pumpOn ? Colors.green : textSecondary,
+                color: pumpOn ? palette.success : textSecondary,
               ),
               const SizedBox(height: 10),
               Text(
                 pumpOn ? 'MENYALA' : 'MATI',
                 style: TextStyle(
-                  color: pumpOn ? Colors.green : textPrimary,
+                  color: pumpOn ? palette.success : textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),

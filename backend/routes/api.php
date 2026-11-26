@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\PumpCommandController;
 use App\Http\Controllers\SensorController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StatsController;
@@ -32,6 +33,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/settings', [SettingController::class, 'show']);
     Route::put('/settings', [SettingController::class, 'update']);
+    Route::post('/pump/command', [PumpCommandController::class, 'store'])
+        ->middleware('throttle:6,1');
 
     Route::middleware(EnsureAdmin::class)->prefix('admin')->group(function () {
         Route::get('/users', [AdminUserController::class, 'index']);

@@ -1,5 +1,9 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
 class TankView extends StatefulWidget {
   final double waterLevel; // 0.0 to 100.0
@@ -38,190 +42,156 @@ class _TankViewState extends State<TankView>
 
   @override
   Widget build(BuildContext context) {
-    final currentVolume = (widget.waterLevel / 100.0) * widget.capacityLiters;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final palette = theme.extension<AppThemeColors>()!;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            // Outer Glass Tank Vessel with Ocean Blue Theme
-            Container(
-              width: 190,
-              height: 250,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.5),
-                  width: 2.5,
-                ),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    const Color(0xFFE0F2FE).withValues(alpha: 0.85),
-                    const Color(0xFFF1F5F9).withValues(alpha: 0.95),
-                  ],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0284C7).withValues(alpha: 0.2),
-                    blurRadius: 20,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(25),
-                child: AnimatedBuilder(
-                  animation: _waveController,
-                  builder: (context, child) {
-                    return CustomPaint(
-                      painter: _WaterTankPainter(
-                        waterLevel: widget.waterLevel,
-                        waveValue: _waveController.value,
-                        isPumpOn: widget.isPumpOn,
-                      ),
-                      child: Container(),
-                    );
-                  },
-                ),
-              ),
-            ),
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: widget.waterLevel),
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOutCubic,
+          builder: (context, waterLevel, _) {
+            final currentVolume = waterLevel / 100 * widget.capacityLiters;
 
-            // Left Side Capacity Scale Lines
-            Positioned(
-              left: 14,
-              top: 22,
-              bottom: 22,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _scaleText('100%'),
-                  _scaleText('75%'),
-                  _scaleText('50%'),
-                  _scaleText('25%'),
-                  _scaleText('0%'),
-                ],
-              ),
-            ),
-
-            // Center Floating Level Card
-            Column(
-              mainAxisSize: MainAxisSize.min,
+            return Stack(
+              alignment: Alignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
+                  width: AppSpacing.tankWidth,
+                  height: AppSpacing.tankHeight,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(18),
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(AppSpacing.panelRadius),
                     border: Border.all(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.6),
-                      width: 1.5,
+                      color: scheme.primary.withValues(alpha: 0.55),
+                      width: 2,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.2),
-                        blurRadius: 15,
-                      ),
-                    ],
                   ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(
+                      AppSpacing.panelRadius - AppSpacing.x1,
+                    ),
+                    child: AnimatedBuilder(
+                      animation: _waveController,
+                      builder: (context, _) => CustomPaint(
+                        painter: WaterTankPainter(
+                          waterLevel: waterLevel,
+                          waveValue: _waveController.value,
+                          isPumpOn: widget.isPumpOn,
+                          accent: scheme.primary,
+                          highlight: scheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: AppSpacing.x3,
+                  top: AppSpacing.x6,
+                  bottom: AppSpacing.x6,
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${widget.waterLevel.toStringAsFixed(1)}%',
-                        style: const TextStyle(
-                          color: Color(0xFF0284C7),
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${currentVolume.toStringAsFixed(0)} / ${widget.capacityLiters.toStringAsFixed(0)} L',
-                        style: const TextStyle(
-                          color: Color(0xFF334155),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      _scaleText(context, '100%'),
+                      _scaleText(context, '75%'),
+                      _scaleText(context, '50%'),
+                      _scaleText(context, '25%'),
+                      _scaleText(context, '0%'),
                     ],
                   ),
                 ),
-                if (widget.isPumpOn) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.5),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.x4,
+                        vertical: AppSpacing.x2,
                       ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Color(0xFF0284C7),
+                      decoration: BoxDecoration(
+                        color: scheme.surface.withValues(alpha: 0.96),
+                        borderRadius: BorderRadius.circular(
+                          AppSpacing.panelRadius,
+                        ),
+                        border: Border.all(
+                          color: palette.border.withValues(alpha: 0.8),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            '${waterLevel.toStringAsFixed(1)}%',
+                            style: theme.textTheme.displaySmall?.copyWith(
+                              color: scheme.primary,
                             ),
                           ),
+                          Text(
+                            '${currentVolume.toStringAsFixed(0)} / ${widget.capacityLiters.toStringAsFixed(0)} L',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.isPumpOn) ...[
+                      const SizedBox(height: AppSpacing.x2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.x3,
+                          vertical: AppSpacing.x1,
                         ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Mengisi Tandon...',
-                          style: TextStyle(
-                            color: Color(0xFF0284C7),
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.panelRadius,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
+                        child: Text(
+                          'Pompa aktif',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: palette.success,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ],
     );
   }
 
-  Widget _scaleText(String label) {
+  Widget _scaleText(BuildContext context, String label) {
     return Text(
       label,
-      style: const TextStyle(
-        color: Color(0xFF64748B),
-        fontSize: 10,
-        fontWeight: FontWeight.bold,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: Theme.of(context).extension<AppThemeColors>()!.textSecondary,
       ),
     );
   }
 }
 
-class _WaterTankPainter extends CustomPainter {
+class WaterTankPainter extends CustomPainter {
   final double waterLevel;
   final double waveValue;
   final bool isPumpOn;
+  final Color accent;
+  final Color highlight;
 
-  _WaterTankPainter({
+  WaterTankPainter({
     required this.waterLevel,
     required this.waveValue,
     required this.isPumpOn,
+    required this.accent,
+    required this.highlight,
   });
 
   @override
@@ -233,27 +203,24 @@ class _WaterTankPainter extends CustomPainter {
     final double waterHeight = height * fillPercentage;
     final double baseLevel = height - waterHeight;
 
-    // Ocean Blue Water Gradient
     final waterPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xFF38BDF8).withValues(alpha: 0.9),
-          const Color(0xFF0284C7).withValues(alpha: 0.95),
-          const Color(0xFF0369A1),
+          highlight.withValues(alpha: 0.72),
+          accent.withValues(alpha: 0.88),
+          accent,
         ],
       ).createShader(Rect.fromLTWH(0, baseLevel, width, waterHeight));
 
-    // Secondary Wave
-    final backWavePaint = Paint()
-      ..color = const Color(0xFF7DD3FC).withValues(alpha: 0.5);
+    final backWavePaint = Paint()..color = highlight.withValues(alpha: 0.42);
 
     final Path backPath = Path();
     backPath.moveTo(0, height);
     for (double x = 0; x <= width; x += 1) {
-      final double y = baseLevel +
-          sin((x / width * 2 * pi) + (waveValue * 2 * pi) + pi) * 6;
+      final double y =
+          baseLevel + sin((x / width * 2 * pi) + (waveValue * 2 * pi) + pi) * 6;
       backPath.lineTo(x, y);
     }
     backPath.lineTo(width, height);
@@ -263,8 +230,8 @@ class _WaterTankPainter extends CustomPainter {
     final Path frontPath = Path();
     frontPath.moveTo(0, height);
     for (double x = 0; x <= width; x += 1) {
-      final double y = baseLevel +
-          sin((x / width * 2 * pi) - (waveValue * 2 * pi)) * 7;
+      final double y =
+          baseLevel + sin((x / width * 2 * pi) - (waveValue * 2 * pi)) * 7;
       frontPath.lineTo(x, y);
     }
     frontPath.lineTo(width, height);
@@ -272,13 +239,13 @@ class _WaterTankPainter extends CustomPainter {
     canvas.drawPath(frontPath, waterPaint);
 
     final surfacePaint = Paint()
-      ..color = const Color(0xFFE0F2FE)
+      ..color = highlight.withValues(alpha: 0.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     canvas.drawPath(frontPath, surfacePaint);
 
     if (isPumpOn && fillPercentage < 0.98) {
-      final dropPaint = Paint()..color = const Color(0xFF0284C7);
+      final dropPaint = Paint()..color = accent;
       for (int i = 0; i < 5; i++) {
         final double dropX = (width / 2) + (i * 12 - 24);
         final double dropY = ((waveValue * 3 + i * 0.2) % 1.0) * baseLevel;
@@ -290,9 +257,11 @@ class _WaterTankPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _WaterTankPainter oldDelegate) {
+  bool shouldRepaint(covariant WaterTankPainter oldDelegate) {
     return oldDelegate.waterLevel != waterLevel ||
         oldDelegate.waveValue != waveValue ||
-        oldDelegate.isPumpOn != isPumpOn;
+        oldDelegate.isPumpOn != isPumpOn ||
+        oldDelegate.accent != accent ||
+        oldDelegate.highlight != highlight;
   }
 }

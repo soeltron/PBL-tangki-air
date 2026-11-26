@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../services/mqtt_service.dart';
 import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
@@ -101,19 +102,13 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget build(BuildContext context) {
     final logs = mqttService.historyLogs.take(_historyLimit).toList();
     final fillingLogs = mqttService.fillingLogs.take(_historyLimit).toList();
-    final isDark = themeService.isDarkMode;
-
-    final cardBg = isDark ? const Color(0xFF131C2E) : Colors.white;
-    final cardBorder = isDark
-        ? const Color(0xFF24324A)
-        : const Color(0xFFE2E8F0);
-    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
-    final textSecondary = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
-    final accentColor = isDark
-        ? const Color(0xFF00E5FF)
-        : const Color(0xFF0284C7);
+    final theme = Theme.of(context);
+    final palette = theme.extension<AppThemeColors>()!;
+    final cardBg = theme.colorScheme.surface;
+    final cardBorder = palette.border;
+    final textPrimary = theme.colorScheme.onSurface;
+    final textSecondary = palette.textSecondary;
+    final accentColor = theme.colorScheme.primary;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -168,12 +163,6 @@ class _HistoryPageState extends State<HistoryPage> {
               color: cardBg,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: cardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                  blurRadius: 10,
-                ),
-              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,7 +191,11 @@ class _HistoryPageState extends State<HistoryPage> {
                   height: 130,
                   width: double.infinity,
                   child: CustomPaint(
-                    painter: _HistoryChartPainter(logs: logs, isDark: isDark),
+                    painter: _HistoryChartPainter(
+                      logs: logs,
+                      gridColor: palette.border,
+                      accentColor: accentColor,
+                    ),
                   ),
                 ),
               ],
@@ -294,9 +287,9 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.thermostat_rounded,
-                            color: Colors.amber,
+                            color: palette.warning,
                             size: 16,
                           ),
                           const SizedBox(width: 4),
@@ -396,9 +389,14 @@ class _HistoryPageState extends State<HistoryPage> {
 
 class _HistoryChartPainter extends CustomPainter {
   final List<HistoryRecord> logs;
-  final bool isDark;
+  final Color gridColor;
+  final Color accentColor;
 
-  _HistoryChartPainter({required this.logs, required this.isDark});
+  _HistoryChartPainter({
+    required this.logs,
+    required this.gridColor,
+    required this.accentColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -408,7 +406,7 @@ class _HistoryChartPainter extends CustomPainter {
     final double height = size.height;
 
     final gridPaint = Paint()
-      ..color = (isDark ? const Color(0xFF24324A) : const Color(0xFFE2E8F0))
+      ..color = gridColor
       ..strokeWidth = 1;
 
     for (int i = 1; i <= 3; i++) {
@@ -435,10 +433,6 @@ class _HistoryChartPainter extends CustomPainter {
       path.lineTo(points[i].dx, points[i].dy);
     }
 
-    final accentColor = isDark
-        ? const Color(0xFF00E5FF)
-        : const Color(0xFF0284C7);
-
     final linePaint = Paint()
       ..color = accentColor
       ..strokeWidth = 2.5
@@ -457,7 +451,8 @@ class _HistoryChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _HistoryChartPainter oldDelegate) {
     return oldDelegate.logs.length != logs.length ||
-        oldDelegate.isDark != isDark ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.accentColor != accentColor ||
         (logs.isNotEmpty &&
             oldDelegate.logs.isNotEmpty &&
             oldDelegate.logs.first.waterLevel != logs.first.waterLevel);

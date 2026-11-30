@@ -271,17 +271,8 @@ class _DashboardPageState extends State<DashboardPage> {
         ],
       ),
       _Parameter(
-        title: 'Suhu air',
-        value: mqttService.hasData
-            ? mqttService.temperature.toStringAsFixed(1)
-            : '—',
-        unit: '°C',
-        icon: Icons.thermostat_outlined,
-        values: [for (final log in logs) log.temperature],
-      ),
-      _Parameter(
         title: 'Debit',
-        value: mqttService.hasData
+        value: mqttService.isD1Online && mqttService.hasFlowRate
             ? mqttService.flowRate.toStringAsFixed(1)
             : '—',
         unit: 'L/m',
@@ -290,12 +281,15 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
       _Parameter(
         title: 'Status pompa',
-        value: mqttService.hasData
-            ? (mqttService.isPumpOn ? 'NYALA' : 'MATI')
-            : '—',
+        value: mqttService.pumpStatusLabel,
         icon: Icons.power_settings_new_rounded,
-        valueColor: mqttService.isPumpOn ? palette.success : null,
-        values: [for (final log in logs) log.pumpStatus ? 1 : 0],
+        valueColor: mqttService.reportedPumpStatus == true
+            ? palette.success
+            : null,
+        values: [
+          for (final log in logs)
+            if (log.pumpStatus != null) log.pumpStatus! ? 1 : 0,
+        ],
       ),
       _Parameter(
         title: 'Mode kontrol',
@@ -379,9 +373,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 color: theme.colorScheme.primary,
               ),
               title: Text('Level ${log.waterLevel}%'),
-              subtitle: Text('${log.formattedTime} · ${log.temperature} °C'),
+              subtitle: Text(log.formattedTime),
               trailing: Text(
-                log.pumpStatus ? 'Pompa nyala' : 'Pompa mati',
+                log.pumpStatus == null
+                    ? 'Status pompa —'
+                    : log.pumpStatus!
+                    ? 'Pompa nyala'
+                    : 'Pompa mati',
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -403,15 +401,11 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: AppSpacing.x3),
             const _SensorItem(
               icon: Icons.water_outlined,
-              text: 'Sensor ultrasonik HC-SR04 mengukur ketinggian air.',
-            ),
-            const _SensorItem(
-              icon: Icons.device_thermostat_outlined,
-              text: 'Sensor DS18B20 memantau suhu air tandon.',
+              text: 'Device 2 memakai ultrasonik untuk mengirim level air.',
             ),
             const _SensorItem(
               icon: Icons.electrical_services_outlined,
-              text: 'Modul relay mengendalikan pompa secara otomatis.',
+              text: 'Device 1 mengirim debit, status pompa, dan status katup.',
             ),
           ],
         ),
@@ -427,10 +421,9 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = theme.extension<AppThemeColors>()!;
-    final isPumpOn = MqttService().isPumpOn;
-    final isAutomatic = MqttService().isAutoMode;
-    final isOffline = !MqttService().isConnected && !MqttService().isConnecting;
     final service = MqttService();
+    final isAutomatic = service.isAutoMode;
+    final isPumpOn = service.reportedPumpStatus == true;
     final warning = _warningFor(service);
 
     return Card(
@@ -458,30 +451,49 @@ class _HeroCard extends StatelessWidget {
               builder: (context, constraints) {
                 final showSideMetrics =
                     constraints.maxWidth >= AppSpacing.tankWidth + 180;
-                final gauge = MqttService().hasData
-                    ? TankView(
-                        waterLevel: MqttService().waterLevel,
-                        capacityLiters: MqttService().capacityLiters,
-                        isPumpOn: isPumpOn,
+                final gauge = service.hasLevelReading
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Opacity(
+                            opacity: service.isD2Online ? 1 : 0.35,
+                            child: TankView(
+                              waterLevel: service.waterLevel,
+                              capacityLiters: service.capacityLiters,
+                              isPumpOn: isPumpOn,
+                            ),
+                          ),
+                          if (service.isD2Offline) ...[
+                            const SizedBox(height: AppSpacing.x2),
+                            Text(
+                              'Data lama · terakhir diperbarui '
+                              '${service.d2LastUpdatedLabel}',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: palette.warning,
+                              ),
+                            ),
+                          ],
+                        ],
                       )
-                    : MqttService().isConnecting
+                    : service.isConnecting
                     ? const _GaugeSkeleton()
                     : _EmptyPanel(
                         compact: true,
                         icon: Icons.sensors_off_outlined,
-                        title: 'Data belum tersedia',
-                        message:
-                            'Perangkat offline atau belum mengirim telemetri.',
+                        title: service.isD2Offline
+                            ? 'Perangkat offline'
+                            : 'Data belum tersedia',
+                        message: 'Data level belum tersedia.',
                       );
                 final metrics = _KeyMetrics(
-                  temperature: MqttService().hasData
-                      ? '${MqttService().temperature.toStringAsFixed(1)}°'
+                  flowRate: service.isD1Online && service.hasFlowRate
+                      ? service.flowRate.toStringAsFixed(1)
                       : '—',
-                  flowRate: MqttService().hasData
-                      ? MqttService().flowRate.toStringAsFixed(1)
-                      : '—',
-                  pumpOn: isPumpOn,
-                  hasData: MqttService().hasData,
+                  pumpStatus: service.pumpStatusLabel,
+                  valveStatus: service.valveStatusLabel,
+                  pumpOn: service.reportedPumpStatus == true,
+                  valveOpen: service.valveOpen,
                 );
 
                 if (showSideMetrics) {
@@ -517,20 +529,18 @@ class _HeroCard extends StatelessWidget {
                   text: 'Mode otomatis: ${isAutomatic ? 'aktif' : 'nonaktif'}',
                 ),
                 Text(
-                  _updatedLabel(MqttService().lastUpdate),
+                  'D1: ${service.d1LastUpdatedLabel} · '
+                  'D2: ${service.d2LastUpdatedLabel}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: palette.textSecondary,
                   ),
                 ),
               ],
             ),
-            if (warning != null || isOffline) ...[
+            if (warning != null) ...[
               const SizedBox(height: AppSpacing.x3),
               _WarningBanner(
-                message:
-                    warning ??
-                    MqttService().lastError ??
-                    'Perangkat sedang offline.',
+                message: warning,
                 isError: service.lastError != null,
                 onRetry: _retryDashboardConnection,
               ),
@@ -543,15 +553,16 @@ class _HeroCard extends StatelessWidget {
 }
 
 String? _warningFor(MqttService service) {
-  if (service.lastError != null) return service.lastError;
-  if (!service.isConnecting && !service.isConnected) {
-    return 'Perangkat sedang offline. Data belum diperbarui.';
+  if (service.isD1Offline && service.isD2Offline) {
+    return 'Perangkat offline. Data terakhir tidak lagi segar.';
   }
+  if (service.lastError != null) return service.lastError;
+  if (service.isD1Offline) {
+    return 'Device 1 offline. Status pompa dan katup tidak diketahui.';
+  }
+  if (service.isD2Offline) return null;
   if (service.hasData && service.waterLevel <= service.minThreshold) {
     return 'Level air rendah, periksa kondisi tandon.';
-  }
-  if (service.hasData && service.temperature >= service.batasSuhu) {
-    return 'Suhu air melewati batas yang ditentukan.';
   }
   return null;
 }
@@ -561,30 +572,20 @@ Future<void> _retryDashboardConnection() async {
   await Future.wait([service.loadLatestFromServer(), service.connectMqtt()]);
 }
 
-String _updatedLabel(DateTime? lastUpdate) {
-  if (lastUpdate == null) return 'Waktu pembaruan belum tersedia';
-  final elapsed = DateTime.now().difference(lastUpdate);
-  if (elapsed.inSeconds < 60) {
-    return 'Diperbarui ${math.max(0, elapsed.inSeconds)} detik lalu';
-  }
-  if (elapsed.inMinutes < 60) {
-    return 'Diperbarui ${elapsed.inMinutes} menit lalu';
-  }
-  return 'Diperbarui ${elapsed.inHours} jam lalu';
-}
-
 class _KeyMetrics extends StatelessWidget {
   const _KeyMetrics({
-    required this.temperature,
     required this.flowRate,
+    required this.pumpStatus,
+    required this.valveStatus,
     required this.pumpOn,
-    required this.hasData,
+    required this.valveOpen,
   });
 
-  final String temperature;
   final String flowRate;
+  final String pumpStatus;
+  final String valveStatus;
   final bool pumpOn;
-  final bool hasData;
+  final bool? valveOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -595,12 +596,6 @@ class _KeyMetrics extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _KeyMetric(
-          label: 'Suhu',
-          value: temperature,
-          color: theme.colorScheme.primary,
-        ),
-        const SizedBox(height: AppSpacing.x4),
-        _KeyMetric(
           label: 'Debit',
           value: '$flowRate L/m',
           color: theme.colorScheme.primary,
@@ -608,9 +603,16 @@ class _KeyMetrics extends StatelessWidget {
         const SizedBox(height: AppSpacing.x4),
         _KeyMetric(
           label: 'Status pompa',
-          value: hasData ? (pumpOn ? 'NYALA' : 'MATI') : '—',
-          color: hasData && pumpOn ? palette.success : palette.textSecondary,
-          showDot: hasData,
+          value: pumpStatus,
+          color: pumpOn ? palette.success : palette.textSecondary,
+          showDot: pumpStatus != 'TIDAK DIKETAHUI',
+        ),
+        const SizedBox(height: AppSpacing.x4),
+        _KeyMetric(
+          label: 'Status katup',
+          value: valveStatus,
+          color: valveOpen == true ? palette.success : palette.textSecondary,
+          showDot: valveOpen != null,
         ),
       ],
     );
@@ -645,7 +647,7 @@ class _KeyMetric extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.x1),
         Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: MainAxisSize.max,
           children: [
             if (showDot) ...[
               Container(
@@ -655,12 +657,16 @@ class _KeyMetric extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.x2),
             ],
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: Text(
-                value,
-                key: ValueKey(value),
-                style: theme.textTheme.titleLarge?.copyWith(color: color),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: Text(
+                  value,
+                  key: ValueKey(value),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(color: color),
+                ),
               ),
             ),
           ],

@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:monitoring_tandon/pages/control_page.dart';
 import 'package:monitoring_tandon/pages/dashboard_page.dart';
 import 'package:monitoring_tandon/pages/login_page.dart';
 import 'package:monitoring_tandon/services/config.dart';
+import 'package:monitoring_tandon/services/mqtt_service.dart';
 import 'package:monitoring_tandon/services/theme_service.dart';
 import 'package:monitoring_tandon/theme/app_theme.dart';
 import 'package:monitoring_tandon/widgets/manual_pump_toggle.dart';
@@ -16,6 +18,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    MqttService().applyLatestResponse({
+      'd1': {'received_age_ms': 0},
+      'd2': {'received_age_ms': 0, 'level': null},
+    });
   });
 
   group('TankView', () {
@@ -41,28 +47,36 @@ void main() {
       await tester.pumpWidget(buildTank(80));
       await tester.pump(const Duration(milliseconds: 250));
 
-      final midAnimationPainter = tester
-          .widget<CustomPaint>(
-            find.descendant(
-              of: find.byType(TankView),
-              matching: find.byType(CustomPaint),
-            ).first,
-          )
-          .painter! as WaterTankPainter;
+      final midAnimationPainter =
+          tester
+                  .widget<CustomPaint>(
+                    find
+                        .descendant(
+                          of: find.byType(TankView),
+                          matching: find.byType(CustomPaint),
+                        )
+                        .first,
+                  )
+                  .painter!
+              as WaterTankPainter;
       expect(midAnimationPainter.waterLevel, greaterThan(20));
       expect(midAnimationPainter.waterLevel, lessThan(80));
       expect(find.text('80.0%'), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 300));
 
-      final updatedPainter = tester
-          .widget<CustomPaint>(
-            find.descendant(
-              of: find.byType(TankView),
-              matching: find.byType(CustomPaint),
-            ).first,
-          )
-          .painter! as WaterTankPainter;
+      final updatedPainter =
+          tester
+                  .widget<CustomPaint>(
+                    find
+                        .descendant(
+                          of: find.byType(TankView),
+                          matching: find.byType(CustomPaint),
+                        )
+                        .first,
+                  )
+                  .painter!
+              as WaterTankPainter;
       expect(find.text('80.0%'), findsOneWidget);
       expect(updatedPainter.waterLevel, 80);
     });
@@ -151,6 +165,7 @@ void main() {
       bool admin = true,
       bool deviceOnline = true,
       bool waiting = false,
+      String? deviceUnavailableReason,
     }) {
       return MaterialApp(
         home: Scaffold(
@@ -161,6 +176,7 @@ void main() {
             isAdmin: admin,
             isDeviceOnline: deviceOnline,
             isWaiting: waiting,
+            deviceUnavailableReason: deviceUnavailableReason,
             onPressed: () {},
           ),
         ),
@@ -219,6 +235,27 @@ void main() {
         );
       },
     );
+
+    testWidgets('shows the specific reason when a device is offline', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildToggle(
+          deviceOnline: false,
+          deviceUnavailableReason:
+              'Level tidak tersedia, pompa dimatikan perangkat.',
+        ),
+      );
+
+      expect(
+        find.text('Level tidak tersedia, pompa dimatikan perangkat.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNull,
+      );
+    });
   });
 
   testWidgets('theme can switch between light and dark', (tester) async {
@@ -347,5 +384,149 @@ void main() {
       expect(find.text('Data belum tersedia'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  group('dashboard device freshness', () {
+    final service = MqttService();
+
+    Map<String, dynamic> latest({
+      required int d1AgeMs,
+      required int d2AgeMs,
+      double level = 57.3,
+      bool pump = true,
+      bool valve = true,
+    }) => {
+      'd1': {
+        'received_age_ms': d1AgeMs,
+        'debit': 2.4,
+        'pompa': pump,
+        'katup': valve,
+      },
+      'd2': {'received_age_ms': d2AgeMs, 'level': level},
+    };
+
+    Widget buildDashboard() => MaterialApp(
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      home: const DashboardPage(),
+    );
+
+    testWidgets('shows fresh values and seven remaining parameters', (
+      tester,
+    ) async {
+      service.applyLatestResponse(latest(d1AgeMs: 0, d2AgeMs: 0));
+      await tester.pumpWidget(buildDashboard());
+
+      expect(find.text('57.3%'), findsOneWidget);
+      expect(find.text('NYALA'), findsWidgets);
+      expect(find.text('TERBUKA'), findsOneWidget);
+      expect(find.text('Suhu'), findsNothing);
+      expect(find.text('Level air'), findsOneWidget);
+      expect(find.text('Volume air'), findsOneWidget);
+      expect(find.text('Debit'), findsWidgets);
+      expect(find.text('Status pompa'), findsWidgets);
+      expect(find.text('Mode kontrol'), findsOneWidget);
+      expect(find.text('Kapasitas tandon'), findsOneWidget);
+      expect(find.text('Koneksi perangkat'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('dims only the stale D2 gauge and shows server age', (
+      tester,
+    ) async {
+      service.applyLatestResponse(latest(d1AgeMs: 0, d2AgeMs: 31000));
+      await tester.pumpWidget(buildDashboard());
+
+      expect(
+        find.text('Data lama · terakhir diperbarui 31 detik lalu'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Opacity && widget.opacity == 0.35,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('NYALA'), findsWidgets);
+      expect(service.canControlManualPump, isFalse);
+      expect(
+        service.manualPumpUnavailableReason,
+        'Level tidak tersedia, pompa dimatikan perangkat.',
+      );
+    });
+
+    testWidgets('marks D1 pump and valve unknown when D1 is stale', (
+      tester,
+    ) async {
+      service.applyLatestResponse(latest(d1AgeMs: 31000, d2AgeMs: 0));
+      await tester.pumpWidget(buildDashboard());
+
+      expect(
+        find.text('Device 1 offline. Status pompa dan katup tidak diketahui.'),
+        findsOneWidget,
+      );
+      expect(find.text('TIDAK DIKETAHUI'), findsWidgets);
+      expect(find.text('57.3%'), findsOneWidget);
+      expect(service.canControlManualPump, isFalse);
+      expect(service.manualPumpUnavailableReason, 'Perangkat pompa offline.');
+    });
+
+    testWidgets('reports both devices offline and recovers on fresh data', (
+      tester,
+    ) async {
+      service.applyLatestResponse(latest(d1AgeMs: 31000, d2AgeMs: 31000));
+      await tester.pumpWidget(buildDashboard());
+      expect(
+        find.text('Perangkat offline. Data terakhir tidak lagi segar.'),
+        findsOneWidget,
+      );
+
+      service.applyLatestResponse(
+        latest(d1AgeMs: 0, d2AgeMs: 0, level: 73.3, pump: false, valve: false),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.text('73.3%'), findsOneWidget);
+      expect(find.text('MATI'), findsWidgets);
+      expect(find.text('TERTUTUP'), findsOneWidget);
+      expect(
+        find.text('Perangkat offline. Data terakhir tidak lagi segar.'),
+        findsNothing,
+      );
+    });
+  });
+
+  testWidgets('control page displays the D1 valve status', (tester) async {
+    MqttService().applyLatestResponse({
+      'd1': {'received_age_ms': 0, 'debit': 2.4, 'pompa': true, 'katup': true},
+      'd2': {'received_age_ms': 0, 'level': 57.3},
+    });
+
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: ControlPage()),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Status katup: TERBUKA'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      () => MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'batas_air': 30,
+            'batas_debit': 1,
+            'automatic_pump': false,
+          }),
+          200,
+        ),
+      ),
+    );
   });
 }

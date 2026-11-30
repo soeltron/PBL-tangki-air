@@ -18,9 +18,9 @@ class SensorExportTest extends TestCase
 
         SensorData::create([
             'device' => 'd1',
-            'level' => 42.5,
-            'suhu' => 21.5,
             'debit' => 2.4,
+            'pompa' => true,
+            'katup' => true,
         ])->forceFill(['created_at' => '2026-11-08 14:43:36'])->save();
 
         $csv = $this->get('/api/history/export')
@@ -30,11 +30,11 @@ class SensorExportTest extends TestCase
         $lines = array_map('str_getcsv', explode("\n", trim($csv)));
 
         $this->assertSame(
-            ['waktu_wib', 'device', 'level', 'suhu', 'debit'],
+            ['waktu_wib', 'device', 'level', 'debit', 'pompa', 'katup'],
             $lines[0],
         );
         $this->assertSame(
-            ['2026-11-08 21:43:36', 'd1', '42.5', '21.5', '2.4'],
+            ['2026-11-08 21:43:36', 'd1', '', '2.4', '1', '1'],
             $lines[1],
         );
     }

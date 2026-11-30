@@ -25,17 +25,16 @@ class StatsController extends Controller
             ->get();
 
         $fields = [
-            'level' => ['avg_level', 'min_level', 'max_level'],
-            'suhu' => ['avg_suhu', 'min_suhu', 'max_suhu'],
-            'debit' => ['avg_debit', 'min_debit', 'max_debit'],
+            'level' => ['avg_level', 'min_level', 'max_level', 'level_samples'],
+            'debit' => ['avg_debit', 'min_debit', 'max_debit', 'debit_samples'],
         ];
         $summary = [];
 
-        foreach ($fields as $field => [$average, $minimum, $maximum]) {
+        foreach ($fields as $field => [$average, $minimum, $maximum, $sampleCountField]) {
             $validStats = $stats->whereNotNull($average);
-            $sampleCount = $validStats->sum('samples');
+            $sampleCount = $validStats->sum($sampleCountField);
             $summary[$average] = $sampleCount > 0
-                ? $validStats->sum(fn (SensorHourlyStat $stat) => $stat->{$average} * $stat->samples) / $sampleCount
+                ? $validStats->sum(fn (SensorHourlyStat $stat) => $stat->{$average} * $stat->{$sampleCountField}) / $sampleCount
                 : null;
             $summary[$minimum] = $stats->whereNotNull($minimum)->min($minimum);
             $summary[$maximum] = $stats->whereNotNull($maximum)->max($maximum);
@@ -49,12 +48,11 @@ class StatsController extends Controller
                 'avg_level' => $stat->avg_level,
                 'min_level' => $stat->min_level,
                 'max_level' => $stat->max_level,
-                'avg_suhu' => $stat->avg_suhu,
-                'min_suhu' => $stat->min_suhu,
-                'max_suhu' => $stat->max_suhu,
+                'level_samples' => $stat->level_samples,
                 'avg_debit' => $stat->avg_debit,
                 'min_debit' => $stat->min_debit,
                 'max_debit' => $stat->max_debit,
+                'debit_samples' => $stat->debit_samples,
                 'samples' => $stat->samples,
             ])->values(),
             'summary' => $summary,

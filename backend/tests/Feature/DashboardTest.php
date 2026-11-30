@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\SensorData;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -59,6 +60,54 @@ class DashboardTest extends TestCase
             ->get('/')
             ->assertOk()
             ->assertSee('Ringkasan kondisi');
+    }
+
+    public function test_dashboard_has_new_live_device_fields_and_renders_with_no_sensor_data(): void
+    {
+        $response = $this->actingAs(User::factory()->create(['role' => 'admin']), 'web')
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Status katup')
+            ->assertSee('TERBUKA', false)
+            ->assertSee('TERTUTUP', false)
+            ->assertSee('Perangkat offline', false)
+            ->assertSee('TIDAK DIKETAHUI', false)
+            ->assertSee('Terakhir diperbarui', false)
+            ->assertSee('const DEVICE_OFFLINE_THRESHOLD_MS = 30_000;', false)
+            ->assertSee("device: 'd2'", false)
+            ->assertSee("device: 'd1'", false)
+            ->assertDontSee('suhu', false)
+            ->assertDontSee('temperature', false);
+
+        $response->assertSee('device-d1-status', false)
+            ->assertSee('device-d2-status', false)
+            ->assertSee('Menunggu data');
+
+        $this->getJson('/dashboard/data/latest')
+            ->assertOk()
+            ->assertExactJson(['d1' => null, 'd2' => null]);
+    }
+
+    public function test_dashboard_latest_returns_server_received_age_for_device_rows(): void
+    {
+        $this->actingAs(User::factory()->create(), 'web');
+        $createdAt = now()->subSeconds(35);
+        SensorData::create([
+            'device' => 'd1',
+            'debit' => 2.4,
+            'debit_reported_at' => $createdAt,
+        ])->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->save();
+
+        $response = $this->getJson('/dashboard/data/latest')
+            ->assertOk()
+            ->assertJsonPath('d1.debit', 2.4)
+            ->assertJsonPath('d2', null);
+
+        $this->assertGreaterThanOrEqual(35000, $response->json('d1.received_age_ms'));
+        $this->assertLessThan(36000, $response->json('d1.received_age_ms'));
     }
 
     public function test_regular_user_can_load_dashboard_with_read_only_system_settings(): void

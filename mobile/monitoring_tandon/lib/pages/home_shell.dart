@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../services/mqtt_service.dart';
 import '../services/theme_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -23,6 +26,22 @@ class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
   final authService = AuthService();
   final themeService = ThemeService();
+  Timer? _freshnessTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _freshnessTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => MqttService().loadLatestFromServer(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _freshnessTimer?.cancel();
+    super.dispose();
+  }
 
   bool get _isAdmin => authService.isAdmin;
 

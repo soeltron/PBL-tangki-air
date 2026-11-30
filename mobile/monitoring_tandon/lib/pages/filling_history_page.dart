@@ -166,12 +166,6 @@ class _FillingHistoryPageState extends State<FillingHistoryPage> {
                                       '${_number(filling['end_level'])}%',
                                 ),
                                 _Measurement(
-                                  label: 'Suhu',
-                                  value:
-                                      '${_number(filling['start_suhu'])} → '
-                                      '${_number(filling['end_suhu'])} °C',
-                                ),
-                                _Measurement(
                                   label: 'Debit',
                                   value:
                                       '${_number(filling['start_debit'])} → '

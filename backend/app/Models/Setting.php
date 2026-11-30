@@ -8,7 +8,6 @@ class Setting extends Model
 {
     protected $fillable = [
         'batas_air',
-        'batas_suhu',
         'batas_debit',
         'capacity_liters',
         'pump_on_level',

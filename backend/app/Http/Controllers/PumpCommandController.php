@@ -35,7 +35,6 @@ class PumpCommandController extends Controller
 
         $setting = Setting::firstOrCreate(['id' => 1], [
             'batas_air' => 30,
-            'batas_suhu' => 30,
             'batas_debit' => 1,
         ]);
 
@@ -47,26 +46,24 @@ class PumpCommandController extends Controller
 
         if ($command === 'on') {
             $latest = SensorData::query()
-                ->where('device', 'd1')
-                ->latest('id')
+                ->where('device', 'd2')
+                ->whereNotNull('level_reported_at')
+                ->where('level_reported_at', '>', now()->subSeconds(60))
+                ->where('level_reported_at', '<=', now())
+                ->orderByDesc('level_reported_at')
+                ->orderByDesc('id')
                 ->first();
 
             if ($latest === null) {
-                Log::warning('Tidak ada data sensor d1 saat perintah pompa manual.', [
+                Log::warning('Tidak ada data level d2 terbaru saat perintah pompa manual.', [
                     'user_id' => $user->id,
                     'command' => $command,
                     'requested_at' => $requestedAt,
                 ]);
-            } elseif ($latest->level !== null && $latest->level >= $setting->pump_off_level) {
+            } elseif ($latest->level >= $setting->pump_off_level) {
                 return response()->json([
                     'message' => 'Tandon sudah penuh.',
                 ], 409);
-            } elseif ($latest->level === null) {
-                Log::warning('Level sensor d1 tidak tersedia saat perintah pompa manual.', [
-                    'user_id' => $user->id,
-                    'command' => $command,
-                    'requested_at' => $requestedAt,
-                ]);
             }
         }
 

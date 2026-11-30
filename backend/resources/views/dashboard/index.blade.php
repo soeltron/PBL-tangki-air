@@ -83,6 +83,17 @@
                     </div>
                     <span id="latest-time" class="text-xs text-slate-500">Menunggu data</span>
                 </div>
+                <div class="mb-5 grid gap-3 sm:grid-cols-2">
+                    @foreach (['d1' => 'Device 1', 'd2' => 'Device 2'] as $device => $label)
+                        <div class="rounded-xl bg-slate-800/70 px-4 py-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-sm font-medium">{{ $label }}</p>
+                                <span id="device-{{ $device }}-status" class="text-xs font-semibold text-slate-400">Menunggu data</span>
+                            </div>
+                            <p id="device-{{ $device }}-last-seen" class="mt-1 text-xs text-slate-400">Belum ada data</p>
+                        </div>
+                    @endforeach
+                </div>
                 <div class="grid items-center gap-6 md:grid-cols-[minmax(150px,0.7fr)_2fr]">
                     <div class="flex flex-col items-center gap-3">
                         <div class="tank-vessel relative h-52 w-32 overflow-hidden rounded-b-[2rem] rounded-t-xl border-2 border-cyan-200/50 bg-slate-800/80 shadow-inner"
@@ -98,7 +109,7 @@
                         <p class="text-xs text-slate-400">Level air</p>
                     </div>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        @foreach (['level' => 'Level', 'suhu' => 'Suhu', 'debit' => 'Debit', 'pompa' => 'Status pompa'] as $field => $title)
+                        @foreach (['level' => 'Level', 'debit' => 'Debit', 'pompa' => 'Status pompa', 'katup' => 'Status katup'] as $field => $title)
                             <div class="rounded-xl bg-slate-800/70 p-4">
                                 <div class="flex items-center justify-between gap-2">
                                     <p class="text-xs text-slate-400">{{ $title }}</p>
@@ -130,7 +141,7 @@
                 </label>
                 <label class="text-sm text-slate-300">Sensor
                     <select id="stats-metric" class="ml-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2">
-                        <option value="level">Level</option><option value="suhu">Suhu</option><option value="debit">Debit</option>
+                        <option value="level">Level</option><option value="debit">Debit</option>
                     </select>
                 </label>
             </div>
@@ -151,8 +162,8 @@
                 </a>
             </div>
             <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
-                <table class="w-full min-w-[640px] text-left text-sm">
-                    <thead class="bg-slate-800/70 text-slate-300"><tr><th class="p-3">Waktu</th><th class="p-3">Perangkat</th><th class="p-3">Level</th><th class="p-3">Suhu</th><th class="p-3">Debit</th></tr></thead>
+                <table class="w-full min-w-[760px] text-left text-sm">
+                    <thead class="bg-slate-800/70 text-slate-300"><tr><th class="p-3">Waktu</th><th class="p-3">Perangkat</th><th class="p-3">Level</th><th class="p-3">Debit</th><th class="p-3">Pompa</th><th class="p-3">Katup</th></tr></thead>
                     <tbody id="history-rows" class="divide-y divide-slate-800"></tbody>
                 </table>
             </div>
@@ -216,7 +227,6 @@
                             'pump_on_level' => ['Level pompa menyala (%)', 'min=0 max=100 step=any'],
                             'pump_off_level' => ['Level pompa mati (%)', 'min=0 max=100 step=any'],
                             'batas_air' => ['Batas level (%)', 'min=0 max=100 step=any'],
-                            'batas_suhu' => ['Batas suhu (°C)', 'min=0 max=100 step=any'],
                             'batas_debit' => ['Batas debit', 'min=0 step=any'],
                         ] as $field => [$label, $limits])
                             <label class="block text-sm font-medium">{{ $label }}
@@ -310,6 +320,7 @@
 @push('scripts')
 <script>
 (() => {
+    const DEVICE_OFFLINE_THRESHOLD_MS = 30_000;
     const isAdmin = @json($isAdmin);
     const initialSection = @json($activeSection);
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
@@ -324,6 +335,9 @@
     let pumpStateAtCommand = null;
     let pumpCommandTimer;
     let pumpCommandFeedback = '';
+    let latestData = { d1: null, d2: null };
+    let latestDataLoadedAt = 0;
+    let latestDeviceOnline = { d1: false, d2: false };
 
     const chartPalette = () => document.documentElement.dataset.theme === 'light'
         ? { tick: '#62758d', grid: '#e2eaf1', legend: '#334155' }
@@ -398,18 +412,26 @@
         const note = document.getElementById('pump-command-note');
         const canControl = isAdmin && pumpSettingsLoaded && !automaticPump
             && pumpDataOnline && !isWaitingForPump;
+        const pumpUnknown = !pumpDataOnline;
+        const showWaiting = isWaitingForPump && !pumpUnknown;
         const shouldTurnOff = reportedPumpOn === true;
         button.disabled = !canControl;
-        button.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'bg-rose-500', 'hover:bg-rose-400');
-        button.classList.add(shouldTurnOff ? 'bg-rose-500' : 'bg-emerald-500');
-        document.getElementById('pump-command-label').textContent = isWaitingForPump
+        button.classList.remove(
+            'bg-emerald-500', 'hover:bg-emerald-400', 'bg-rose-500', 'hover:bg-rose-400', 'bg-slate-600',
+        );
+        button.classList.add(pumpUnknown ? 'bg-slate-600' : shouldTurnOff ? 'bg-rose-500' : 'bg-emerald-500');
+        document.getElementById('pump-command-label').textContent = pumpUnknown
+            ? 'Pompa tidak diketahui'
+            : showWaiting
             ? 'Menunggu perangkat...'
             : shouldTurnOff ? 'Matikan pompa' : 'Nyalakan pompa';
-        document.getElementById('pump-command-icon').innerHTML = isWaitingForPump ? '' : shouldTurnOff
+        document.getElementById('pump-command-icon').innerHTML = showWaiting ? '' : shouldTurnOff
             ? '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v10m6.36-6.36a9 9 0 1 1-12.72 0"/></svg>'
             : '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4.5 8-12V5l-8-3-8 3v5c0 7.5 8 12 8 12Z"/><path d="m9 12 2 2 4-4"/></svg>';
-        document.getElementById('pump-command-indicator').classList.toggle('hidden', !isWaitingForPump);
-        note.textContent = isWaitingForPump
+        document.getElementById('pump-command-indicator').classList.toggle('hidden', !showWaiting);
+        note.textContent = !latestDeviceOnline.d1
+            ? 'Perangkat offline.'
+            : showWaiting
             ? 'Menunggu status pompa terbaru dari perangkat.'
             : pumpCommandFeedback
             ? pumpCommandFeedback
@@ -420,7 +442,7 @@
             : automaticPump
             ? 'Matikan mode otomatis untuk menggunakan kontrol manual.'
             : !pumpDataOnline
-            ? 'Data pompa tidak tersedia atau perangkat offline.'
+            ? 'Status pompa tidak diketahui.'
             : 'Status pompa mengikuti laporan terbaru perangkat.';
     };
     const params = (page) => new URLSearchParams({ page: String(page), per_page: '20' });
@@ -443,77 +465,128 @@
     async function loadLatest() {
         try {
             const data = await request('/dashboard/data/latest');
-            const d1 = data.d1;
-            const previousPumpStatus = reportedPumpOn;
-            const newPumpStatus = typeof d1?.pompa === 'boolean' ? d1.pompa : null;
-            const pumpTimestamp = d1?.created_at ? Date.parse(d1.created_at) : NaN;
-            const pumpAge = Date.now() - pumpTimestamp;
-            pumpDataOnline = newPumpStatus !== null && Number.isFinite(pumpTimestamp)
-                && pumpAge >= 0 && pumpAge <= 30_000;
-            if (newPumpStatus !== null) reportedPumpOn = newPumpStatus;
-            else reportedPumpOn = null;
-            if (reportedPumpOn !== previousPumpStatus) pumpCommandFeedback = '';
-            if (isWaitingForPump && reportedPumpOn !== null
-                && reportedPumpOn !== pumpStateAtCommand) {
-                window.clearTimeout(pumpCommandTimer);
-                isWaitingForPump = false;
-                pumpStateAtCommand = null;
-                pumpCommandFeedback = '';
-            }
-            updatePumpCommandAvailability();
-            const devices = ['d1', 'd2'];
-            const fields = {
-                level: (value) => `${value}%`,
-                suhu: (value) => `${value}°C`,
-                debit: (value) => String(value),
-                pompa: (value) => value ? 'Menyala' : 'Mati',
-            };
-            const latestReading = (field) => devices
-                .map((device) => ({ device, row: data[device] }))
-                .filter(({ row }) => row?.[field] !== null && row?.[field] !== undefined)
-                .reduce((latest, current) => {
-                    if (!latest) return current;
-                    const latestTime = Date.parse(latest.row.created_at || '') || 0;
-                    const currentTime = Date.parse(current.row.created_at || '') || 0;
-                    return currentTime > latestTime ? current : latest;
-                }, null);
-
-            Object.entries(fields).forEach(([field, format]) => {
-                const reading = latestReading(field);
-                document.getElementById(`latest-${field}`).textContent = reading
-                    ? format(reading.row[field])
-                    : '—';
-                document.getElementById(`latest-${field}-device`).textContent = reading
-                    ? reading.device.toUpperCase()
-                    : '';
-            });
-
-            const level = latestReading('level');
-            const tank = document.querySelector('.tank-vessel');
-            const water = document.getElementById('tank-water');
-            const levelLabel = level ? `${level.row.level}%` : '—%';
-            const numericLevel = level ? Number(level.row.level) : NaN;
-            document.getElementById('tank-level').textContent = levelLabel;
-            water.style.height = Number.isFinite(numericLevel)
-                ? `${Math.min(100, Math.max(0, numericLevel))}%`
-                : '0%';
-            if (Number.isFinite(numericLevel)) {
-                tank.setAttribute('aria-valuenow', String(Math.min(100, Math.max(0, numericLevel))));
-            } else {
-                tank.removeAttribute('aria-valuenow');
-            }
-
-            const newestTimestamp = devices
-                .map((device) => data[device]?.created_at)
-                .filter(Boolean)
-                .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
-            document.getElementById('latest-time').textContent = newestTimestamp
-                ? `Data terakhir ${new Date(newestTimestamp).toLocaleString('id-ID')}`
-                : 'Belum ada data';
-            document.getElementById('latest-updated').textContent = `Diperbarui ${new Date().toLocaleTimeString('id-ID')}`;
+            latestData = data ?? { d1: null, d2: null };
+            latestDataLoadedAt = performance.now();
+            renderLatest();
         } catch (error) {
             showMessage('dashboard-error', error.message);
         }
+    }
+
+    const deviceAgeMs = (device) => {
+        const row = latestData[device];
+        const ageAtFetch = row?.received_age_ms === undefined
+            ? NaN
+            : Number(row.received_age_ms);
+        if (!row || !Number.isFinite(ageAtFetch) || ageAtFetch < 0) return Infinity;
+        return ageAtFetch + (performance.now() - latestDataLoadedAt);
+    };
+
+    const formatElapsed = (ageMs) => {
+        const seconds = Math.max(0, Math.floor(ageMs / 1000));
+        if (seconds < 5) return 'baru saja';
+        if (seconds < 60) return `${seconds} detik lalu`;
+        const minutes = Math.floor(seconds / 60);
+        if (minutes < 60) return `${minutes} menit lalu`;
+        return `${Math.floor(minutes / 60)} jam lalu`;
+    };
+
+    function renderLatest() {
+        const d1 = latestData.d1;
+        const d2 = latestData.d2;
+        const deviceAge = {
+            d1: deviceAgeMs('d1'),
+            d2: deviceAgeMs('d2'),
+        };
+        latestDeviceOnline = {
+            d1: deviceAge.d1 <= DEVICE_OFFLINE_THRESHOLD_MS,
+            d2: deviceAge.d2 <= DEVICE_OFFLINE_THRESHOLD_MS,
+        };
+        const previousPumpStatus = reportedPumpOn;
+        const newPumpStatus = latestDeviceOnline.d1 && typeof d1?.pompa === 'boolean'
+            ? d1.pompa
+            : null;
+        pumpDataOnline = latestDeviceOnline.d1 && newPumpStatus !== null;
+        reportedPumpOn = newPumpStatus;
+        if (reportedPumpOn !== previousPumpStatus) pumpCommandFeedback = '';
+        if (isWaitingForPump && reportedPumpOn !== null
+            && reportedPumpOn !== pumpStateAtCommand) {
+            window.clearTimeout(pumpCommandTimer);
+            isWaitingForPump = false;
+            pumpStateAtCommand = null;
+            pumpCommandFeedback = '';
+        }
+        updatePumpCommandAvailability();
+
+        const readings = {
+            level: {
+                device: 'd2',
+                value: latestDeviceOnline.d2 ? d2?.level : null,
+                format: (value) => `${value}%`,
+            },
+            debit: {
+                device: 'd1',
+                value: latestDeviceOnline.d1 ? d1?.debit : null,
+                format: (value) => String(value),
+            },
+            pompa: {
+                device: 'd1',
+                value: pumpDataOnline ? reportedPumpOn : null,
+                format: (value) => value ? 'Menyala' : 'Mati',
+            },
+            katup: {
+                device: 'd1',
+                value: latestDeviceOnline.d1 && typeof d1?.katup === 'boolean' ? d1.katup : null,
+                format: (value) => value ? 'TERBUKA' : 'TERTUTUP',
+            },
+        };
+        Object.entries(readings).forEach(([field, reading]) => {
+            const hasValue = reading.value !== null && reading.value !== undefined;
+            const isStatus = field === 'pompa' || field === 'katup';
+            const element = document.getElementById(`latest-${field}`);
+            element.textContent = hasValue
+                ? reading.format(reading.value)
+                : isStatus ? 'TIDAK DIKETAHUI' : '—';
+            element.classList.toggle('text-slate-400', !hasValue && isStatus);
+            element.classList.toggle('text-emerald-300', hasValue && field === 'pompa' && reading.value);
+            element.classList.toggle('text-rose-300', hasValue && field === 'pompa' && !reading.value);
+            document.getElementById(`latest-${field}-device`).textContent = hasValue
+                ? reading.device.toUpperCase()
+                : '';
+        });
+
+        ['d1', 'd2'].forEach((device) => {
+            const online = latestDeviceOnline[device];
+            const age = deviceAge[device];
+            const status = document.getElementById(`device-${device}-status`);
+            status.textContent = online ? 'Perangkat online' : 'Perangkat offline';
+            status.classList.toggle('text-emerald-300', online);
+            status.classList.toggle('text-rose-300', !online);
+            document.getElementById(`device-${device}-last-seen`).textContent =
+                Number.isFinite(age)
+                    ? `Terakhir diperbarui ${formatElapsed(age)}`
+                    : 'Belum ada data';
+        });
+
+        const hasLevel = latestDeviceOnline.d2 && d2?.level !== null && d2?.level !== undefined;
+        const tank = document.querySelector('.tank-vessel');
+        const water = document.getElementById('tank-water');
+        const levelLabel = hasLevel ? `${d2.level}%` : '—%';
+        const numericLevel = hasLevel ? Number(d2.level) : NaN;
+        document.getElementById('tank-level').textContent = levelLabel;
+        water.style.height = Number.isFinite(numericLevel)
+            ? `${Math.min(100, Math.max(0, numericLevel))}%`
+            : '0%';
+        if (Number.isFinite(numericLevel)) {
+            tank.setAttribute('aria-valuenow', String(Math.min(100, Math.max(0, numericLevel))));
+        } else {
+            tank.removeAttribute('aria-valuenow');
+        }
+
+        document.getElementById('latest-time').textContent =
+            latestData.d1 || latestData.d2 ? 'Status koneksi perangkat' : 'Menunggu data';
+        document.getElementById('latest-updated').textContent =
+            `Dipantau ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(new Date())} WIB`;
     }
 
     async function loadStats() {
@@ -565,8 +638,10 @@
             const data = await request(`/dashboard/data/history?${params(pages.history)}`);
             document.getElementById('history-rows').innerHTML = data.data.map((row) => `
                 <tr><td class="p-3">${formatWibTimestamp(row.created_at)}</td><td class="p-3">${escapeHtml(row.device)}</td>
-                <td class="p-3">${display(row.level, '%')}</td><td class="p-3">${display(row.suhu, '°C')}</td>
-                <td class="p-3">${display(row.debit)}</td></tr>`).join('') || '<tr><td colspan="5" class="p-4 text-center text-slate-400">Belum ada data.</td></tr>';
+                <td class="p-3">${display(row.level, '%')}</td><td class="p-3">${display(row.debit)}</td>
+                <td class="p-3">${row.pompa === null ? '—' : row.pompa ? 'Menyala' : 'Mati'}</td>
+                <td class="p-3">${row.katup === null ? '—' : row.katup ? 'TERBUKA' : 'TERTUTUP'}</td></tr>`)
+                .join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">Belum ada data.</td></tr>';
             document.getElementById('history-page').textContent = `Halaman ${data.current_page} dari ${data.last_page}`;
             document.querySelector('[data-page-prev="history"]').disabled = data.current_page <= 1;
             document.querySelector('[data-page-next="history"]').disabled = data.current_page >= data.last_page;
@@ -595,7 +670,7 @@
             pumpSettingsLoaded = true;
             updatePumpCommandAvailability();
             if (isAdmin) {
-                ['capacity_liters', 'pump_on_level', 'pump_off_level', 'batas_air', 'batas_suhu', 'batas_debit']
+                ['capacity_liters', 'pump_on_level', 'pump_off_level', 'batas_air', 'batas_debit']
                     .forEach((field) => { form.elements[field].value = settings[field] ?? ''; });
             }
         } catch (error) { showMessage('dashboard-error', error.message); }
@@ -638,7 +713,7 @@
         const form = event.currentTarget;
         const body = { automatic_pump: form.elements.automatic_pump.checked };
         if (isAdmin) {
-            ['capacity_liters', 'pump_on_level', 'pump_off_level', 'batas_air', 'batas_suhu', 'batas_debit']
+            ['capacity_liters', 'pump_on_level', 'pump_off_level', 'batas_air', 'batas_debit']
                 .forEach((field) => { body[field] = Number(form.elements[field].value); });
         }
         try {
@@ -740,6 +815,7 @@
     loadHistory();
     loadFillings();
     window.setInterval(loadLatest, 5000);
+    window.setInterval(renderLatest, 1000);
 })();
 </script>
 @endpush

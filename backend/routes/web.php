@@ -8,7 +8,6 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\WebAuthController;
 use App\Http\Middleware\EnsureAdmin;
-use App\Models\SensorData;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/login', [WebAuthController::class, 'create'])->name('login');
@@ -27,10 +26,7 @@ Route::middleware('auth:web')->group(function () {
         ->name('dashboard.users');
 
     Route::prefix('/dashboard/data')->group(function () {
-        Route::get('/latest', fn () => response()->json([
-            'd1' => SensorData::where('device', 'd1')->latest()->first(),
-            'd2' => SensorData::where('device', 'd2')->latest()->first(),
-        ]));
+        Route::get('/latest', [SensorController::class, 'latest']);
         Route::get('/stats', [StatsController::class, 'index']);
         Route::get('/history', [SensorController::class, 'history']);
         Route::get('/history/export', [SensorController::class, 'export']);

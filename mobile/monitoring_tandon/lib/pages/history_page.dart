@@ -285,23 +285,6 @@ class _HistoryPageState extends State<HistoryPage> {
                           ),
                         ),
                       ),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.thermostat_rounded,
-                            color: palette.warning,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${log.temperature.toStringAsFixed(1)} °C',
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
                     ],
                   ),
                 );
@@ -357,8 +340,7 @@ class _HistoryPageState extends State<HistoryPage> {
                             ),
                           ),
                           Text(
-                            'Level ${record.waterLevel.toStringAsFixed(1)}% • '
-                            'Suhu ${record.temperature.toStringAsFixed(1)} °C',
+                            'Level ${record.waterLevel.toStringAsFixed(1)}%',
                             style: TextStyle(
                               color: textSecondary,
                               fontSize: 12,

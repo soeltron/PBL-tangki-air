@@ -31,6 +31,7 @@ class SeedDemo extends Command
         $start = $end->copy()->startOfHour()->subHours($hours - 1);
         $sampleCount = 0;
         $tick = 0;
+        $previousPumpOn = null;
         $tracker = app(WaterFillingTracker::class);
 
         for ($timestamp = $start->copy(); $timestamp <= $end; $timestamp->addMinutes(5)) {
@@ -40,33 +41,37 @@ class SeedDemo extends Command
             $level = $pumpOn
                 ? 25 + ($cycleProgress / 17 * 60)
                 : 85 - ($cycleProgress / 17 * 60);
-            $temperature = 25 + (1.5 * sin(2 * M_PI * $tick / 288));
             $debit = $pumpOn
                 ? 1.2 + (0.3 * sin(2 * M_PI * $tick / 36))
                 : 0.1;
             $createdAt = $timestamp->toDateTimeString();
 
-            $debitReading = new SensorData([
-                'device' => 'd2',
-                'debit' => $debit,
-            ]);
-            $debitReading->forceFill([
-                'created_at' => $createdAt,
-                'updated_at' => $createdAt,
-            ])->save();
-            $tracker->record($debitReading, null);
-
             $levelReading = new SensorData([
-                'device' => 'd1',
+                'device' => 'd2',
                 'level' => $level,
-                'suhu' => $temperature,
-                'pompa' => $pumpOn,
+                'level_reported_at' => $createdAt,
             ]);
             $levelReading->forceFill([
                 'created_at' => $createdAt,
                 'updated_at' => $createdAt,
             ])->save();
             $tracker->record($levelReading, null);
+
+            $debitReading = new SensorData([
+                'device' => 'd1',
+                'debit' => $debit,
+                'debit_reported_at' => $createdAt,
+                'pompa' => $pumpOn,
+                'pompa_reported_at' => $createdAt,
+                'katup' => true,
+                'katup_reported_at' => $createdAt,
+            ]);
+            $debitReading->forceFill([
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ])->save();
+            $tracker->record($debitReading, $previousPumpOn ?? null);
+            $previousPumpOn = $pumpOn;
 
             $sampleCount += 2;
             $tick++;

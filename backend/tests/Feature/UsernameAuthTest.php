@@ -109,8 +109,6 @@ class UsernameAuthTest extends TestCase
             'ended_at' => now(),
             'start_level' => 20,
             'end_level' => 80,
-            'start_suhu' => 25,
-            'end_suhu' => 26,
             'start_debit' => 1.2,
             'end_debit' => 1.5,
         ]);
@@ -130,25 +128,29 @@ class UsernameAuthTest extends TestCase
         $tracker = app(WaterFillingTracker::class);
         $tracker->record(SensorData::create([
             'device' => 'd2',
-            'debit' => 1.2,
+            'level' => 15,
+            'level_reported_at' => now(),
         ]), null);
         $tracker->record(SensorData::create([
             'device' => 'd1',
-            'level' => 15,
-            'suhu' => 25,
+            'debit' => 1.2,
+            'debit_reported_at' => now(),
             'pompa' => true,
-        ]), true);
+            'pompa_reported_at' => now(),
+        ]), null);
 
         $tracker->record(SensorData::create([
             'device' => 'd2',
-            'debit' => 1.5,
+            'level' => 80,
+            'level_reported_at' => now(),
         ]), null);
         $tracker->record(SensorData::create([
             'device' => 'd1',
-            'level' => 80,
-            'suhu' => 26,
+            'debit' => 1.5,
+            'debit_reported_at' => now(),
             'pompa' => false,
-        ]), false);
+            'pompa_reported_at' => now(),
+        ]), true);
 
         $filling = WaterFilling::firstOrFail();
         $this->assertNotNull($filling->ended_at);

@@ -25,7 +25,6 @@ class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController _maxLevelController;
   late final TextEditingController _minLevelController;
   late final TextEditingController _waterLimitController;
-  late final TextEditingController _temperatureLimitController;
   late final TextEditingController _flowLimitController;
   bool _isSavingLocal = false;
   bool _isSavingHost = false;
@@ -49,7 +48,6 @@ class _SettingsPageState extends State<SettingsPage> {
       text: mqttService.minThreshold.toStringAsFixed(0),
     );
     _waterLimitController = TextEditingController();
-    _temperatureLimitController = TextEditingController();
     _flowLimitController = TextEditingController();
     _loadServerSettings();
   }
@@ -63,7 +61,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _maxLevelController.dispose();
     _minLevelController.dispose();
     _waterLimitController.dispose();
-    _temperatureLimitController.dispose();
     _flowLimitController.dispose();
     super.dispose();
   }
@@ -79,7 +76,6 @@ class _SettingsPageState extends State<SettingsPage> {
       mqttService.applyServerSettings(settings);
       setState(() {
         _waterLimitController.text = '${settings['batas_air'] ?? ''}';
-        _temperatureLimitController.text = '${settings['batas_suhu'] ?? ''}';
         _flowLimitController.text = '${settings['batas_debit'] ?? ''}';
         _automaticPump = settings['automatic_pump'] == true;
       });
@@ -193,7 +189,6 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final settings = await ApiService.updateSettings({
         'batas_air': double.parse(_waterLimitController.text),
-        'batas_suhu': double.parse(_temperatureLimitController.text),
         'batas_debit': double.parse(_flowLimitController.text),
       });
       mqttService.applyServerSettings(settings);
@@ -394,13 +389,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 _numberField(
                   controller: _waterLimitController,
                   label: 'Batas air (%)',
-                  validator: _validatePercent,
-                  enabled: authService.isAdmin,
-                ),
-                const SizedBox(height: 16),
-                _numberField(
-                  controller: _temperatureLimitController,
-                  label: 'Batas suhu (°C)',
                   validator: _validatePercent,
                   enabled: authService.isAdmin,
                 ),

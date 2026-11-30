@@ -42,15 +42,17 @@ Broker Compose mewajibkan username dan password untuk koneksi MQTT maupun WebSoc
 
 | Arah | Topik | Format |
 |---|---|---|
-| ESP32 → backend | `tandon/data` | JSON dengan `device` (`d1` atau `d2`) dan `level` numerik 0–100. `suhu`, `debit`, dan `pompa` dapat dikirim sesuai sensor; `pompa` berupa boolean. |
-| Backend → ESP32 | `tandon/config` | JSON retained; backend mengirim ulang setiap kali admin menyimpan pengaturan. |
+| ESP32 → backend | `tandon/data` | D2 mengirim `{"device":"d2","level":57.3}`. D1 mengirim `{"device":"d1","debit":2.40,"pompa":true,"katup":true}`. Field boleh parsial; nilai yang belum berumur 60 detik diteruskan. |
+| Backend → ESP32 | `tandon/config` | JSON retained; backend mengirim ulang setiap kali admin menyimpan pengaturan. Tidak memuat batas suhu. |
 | Backend → ESP32 | `tandon/pompa/cmd` | JSON `{"command":"ON"}` atau `{"command":"OFF"}`, QoS 1, tidak retained. |
+
+Device 2 hanya mengirim level ultrasonik. Device 1 mengirim debit, status pompa, dan status katup. Field `pompa` dan `katup` berupa boolean. Topik `tandon/pompa/status` tidak digunakan.
 
 Perintah pompa manual dikirim melalui API backend dan hanya diteruskan jika mode `automatic_pump` sedang mati. Aplikasi tidak menerbitkan perintah langsung ke broker. Setelah menerima perintah, ESP32 harus melaporkan status pompa terbaru melalui field boolean `pompa` pada topik `tandon/data`; aplikasi menampilkan status dari laporan tersebut, bukan dari respons perintah.
 
 Firmware tetap wajib menerapkan pengaman mandiri: hentikan pompa saat level mencapai `pump_off_level` dan lindungi pompa dari kondisi kering. Perintah manual dari backend tidak menggantikan pengaman firmware.
 
-Payload `tandon/config` berisi tujuh kunci berikut sesuai tipe nilai dari `SettingController`:
+Payload retained `tandon/config` berisi enam kunci berikut sesuai tipe nilai dari `SettingController`:
 
 | Kunci | Tipe JSON |
 |---|---|
@@ -58,7 +60,6 @@ Payload `tandon/config` berisi tujuh kunci berikut sesuai tipe nilai dari `Setti
 | `pump_on_level` | number |
 | `pump_off_level` | number |
 | `automatic_pump` | boolean |
-| `batas_suhu` | number |
 | `batas_debit` | number |
 | `batas_air` | number |
 
@@ -70,7 +71,6 @@ Contoh payload:
   "pump_on_level": 20,
   "pump_off_level": 90,
   "automatic_pump": true,
-  "batas_suhu": 32,
   "batas_debit": 2.4,
   "batas_air": 35
 }

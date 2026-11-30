@@ -21,10 +21,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/data/{device}', fn ($device) =>
         SensorData::where('device', $device)->latest()->limit(50)->get());
 
-    Route::get('/latest', fn () => [
-        'd1' => SensorData::where('device', 'd1')->latest()->first(),
-        'd2' => SensorData::where('device', 'd2')->latest()->first(),
-    ]);
+    Route::get('/latest', [SensorController::class, 'latest']);
 
     Route::get('/history', [SensorController::class, 'history']);
     Route::get('/history/fillings', [SensorController::class, 'fillings']);

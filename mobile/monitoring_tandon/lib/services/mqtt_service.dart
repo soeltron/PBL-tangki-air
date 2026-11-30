@@ -17,14 +17,12 @@ import 'mqtt_helper.dart'
 class HistoryRecord {
   final DateTime timestamp;
   final double waterLevel;
-  final double temperature;
-  final bool pumpStatus;
+  final bool? pumpStatus;
   final bool isFilling;
 
   HistoryRecord({
     required this.timestamp,
     required this.waterLevel,
-    required this.temperature,
     required this.pumpStatus,
     this.isFilling = false,
   });
@@ -47,29 +45,31 @@ class MqttService extends ChangeNotifier {
   static const _tankCapacityKey = 'tankCapacityLiters';
   static const _pumpMinLevelKey = 'pumpMinLevel';
   static const _pumpMaxLevelKey = 'pumpMaxLevel';
+  static const deviceOfflineThreshold = Duration(seconds: 30);
 
   // IoT State Variables
   double _waterLevel = 0.0;
   double _capacityLiters = 1000.0;
-  double _temperature = 0.0;
   bool _isPumpOn = false;
-  bool _isLampOn = false;
   bool _isAutoMode = true;
   double _minThreshold = 30.0; // = batas_air di backend
   double _maxThreshold = 95.0; // lokal saja
-  double _batasSuhu = 30.0;
   double _batasDebit = 1.0;
 
-  // Data device 2
+  // Data device 1
   double _flowRate = 0.0;
-  String _flowStatus = '-';
-
-  DateTime? _lastUpdate;
-  DateTime? _lastPumpUpdate;
+  bool? _valveOpen;
   String? _lastError;
-  bool _hasData = false;
+  bool _hasLevel = false;
+  bool _hasFlowRate = false;
   bool _hasPumpStatus = false;
+  bool _hasValveStatus = false;
   bool _isConnecting = false;
+  int? _d1AgeAtSyncMs;
+  int? _d2AgeAtSyncMs;
+  int _ageSyncElapsedMs = 0;
+  final Stopwatch _ageClock = Stopwatch()..start();
+  bool _loadingLatest = false;
 
   // MQTT Connection Settings
   String _brokerHost = AppConfig.host;
@@ -89,26 +89,49 @@ class MqttService extends ChangeNotifier {
   double get waterLevel => _waterLevel;
   double get waterVolume => (_waterLevel / 100.0) * _capacityLiters;
   double get capacityLiters => _capacityLiters;
-  double get temperature => _temperature;
   bool get isPumpOn => _isPumpOn;
-  bool get isLampOn => _isLampOn;
   bool get isAutoMode => _isAutoMode;
   double get minThreshold => _minThreshold;
   double get maxThreshold => _maxThreshold;
-  double get batasSuhu => _batasSuhu;
   double get batasDebit => _batasDebit;
   double get flowRate => _flowRate;
-  String get flowStatus => _flowStatus;
-  DateTime? get lastUpdate => _lastUpdate;
   bool get hasPumpStatus => _hasPumpStatus;
-  bool get isPumpStatusOnline =>
-      _isConnected &&
-      _hasPumpStatus &&
-      _lastPumpUpdate != null &&
-      DateTime.now().difference(_lastPumpUpdate!) <=
-          const Duration(seconds: 30);
+  bool get hasValveStatus => _hasValveStatus;
+  bool? get valveOpen => isD1Online && _hasValveStatus ? _valveOpen : null;
+  bool get hasLevelReading => _hasLevel;
+  bool get hasFlowRate => _hasFlowRate;
+  bool get isD1Online => _isFresh(_currentAge(_d1AgeAtSyncMs));
+  bool get isD2Online => _isFresh(_currentAge(_d2AgeAtSyncMs));
+  bool get isD1Offline => !isD1Online;
+  bool get isD2Offline => !isD2Online;
+  bool get hasFreshLevel => _hasLevel && isD2Online;
+  bool get isPumpStatusOnline => isD1Online && _hasPumpStatus;
+  bool get canControlManualPump =>
+      hasFreshLevel && isD1Online && _hasPumpStatus;
+  bool? get reportedPumpStatus => isPumpStatusOnline ? _isPumpOn : null;
+  bool get hasData => hasFreshLevel;
+  String get manualPumpUnavailableReason {
+    if (!hasFreshLevel) {
+      return 'Level tidak tersedia, pompa dimatikan perangkat.';
+    }
+    if (!isD1Online) return 'Perangkat pompa offline.';
+    if (!_hasPumpStatus) return 'Status pompa belum diketahui.';
+    return 'Status mengikuti laporan perangkat.';
+  }
+
+  String get pumpStatusLabel => reportedPumpStatus == null
+      ? 'TIDAK DIKETAHUI'
+      : reportedPumpStatus!
+      ? 'NYALA'
+      : 'MATI';
+  String get valveStatusLabel => valveOpen == null
+      ? 'TIDAK DIKETAHUI'
+      : valveOpen!
+      ? 'TERBUKA'
+      : 'TERTUTUP';
+  String get d1LastUpdatedLabel => _ageLabel(_currentAge(_d1AgeAtSyncMs));
+  String get d2LastUpdatedLabel => _ageLabel(_currentAge(_d2AgeAtSyncMs));
   String? get lastError => _lastError;
-  bool get hasData => _hasData;
   bool get isConnected => _isConnected;
   bool get isConnecting => _isConnecting;
   String get connectionStatus => _lastError != null
@@ -160,17 +183,17 @@ class MqttService extends ChangeNotifier {
   // ---------------- State dan kontrol ----------------
 
   void _addHistoryRecord() {
+    final previousLevel = _historyLogs.isEmpty
+        ? null
+        : _historyLogs.first.waterLevel;
     _historyLogs.insert(
       0,
       HistoryRecord(
         timestamp: DateTime.now(),
         waterLevel: double.parse(_waterLevel.toStringAsFixed(1)),
-        temperature: double.parse(_temperature.toStringAsFixed(1)),
-        pumpStatus: _isPumpOn,
+        pumpStatus: isPumpStatusOnline ? _isPumpOn : null,
         isFilling:
-            _isPumpOn ||
-            (_historyLogs.isNotEmpty &&
-                _waterLevel > _historyLogs.first.waterLevel),
+            _isPumpOn || (previousLevel != null && _waterLevel > previousLevel),
       ),
     );
 
@@ -195,33 +218,51 @@ class MqttService extends ChangeNotifier {
   // ---------------- Konfigurasi ke backend ----------------
 
   Future<void> loadLatestFromServer() async {
+    if (_loadingLatest) return;
+    _loadingLatest = true;
     try {
       final r = await ApiService.latest();
-      final d1 = r['d1'];
-      final d2 = r['d2'];
-      if (d1 is Map<String, dynamic>) {
-        final level = _num(d1['level']);
-        final suhu = _num(d1['suhu']);
-        final pompa = _bool(d1['pompa']);
-        if (level != null) _waterLevel = level;
-        if (suhu != null) _temperature = suhu;
-        if (pompa != null) {
-          _isPumpOn = pompa;
-          _hasPumpStatus = true;
-          _lastPumpUpdate = DateTime.tryParse('${d1['created_at']}')?.toLocal();
-        }
-        final t = DateTime.tryParse('${d1['created_at']}');
-        if (t != null) _lastUpdate = t.toLocal();
-        _hasData = true;
-      }
-      if (d2 is Map<String, dynamic>) {
-        final debit = _num(d2['debit']);
-        if (debit != null) _flowRate = debit;
-      }
-      notifyListeners();
+      applyLatestResponse(r);
     } catch (e) {
       debugPrint('Load latest error: $e');
+    } finally {
+      _loadingLatest = false;
     }
+  }
+
+  void applyLatestResponse(Map<String, dynamic> response) {
+    final d1 = response['d1'];
+    final d2 = response['d2'];
+    final d1Data = d1 is Map<String, dynamic> ? d1 : null;
+    final d2Data = d2 is Map<String, dynamic> ? d2 : null;
+
+    final d1Age = _num(d1Data?['received_age_ms']);
+    final d2Age = _num(d2Data?['received_age_ms']);
+    _d1AgeAtSyncMs = d1Age?.round();
+    _d2AgeAtSyncMs = d2Age?.round();
+    _ageSyncElapsedMs = _ageClock.elapsedMilliseconds;
+
+    final debit = _num(d1Data?['debit']);
+    _hasFlowRate = debit != null;
+    if (debit != null) _flowRate = debit;
+
+    final pump = _bool(d1Data?['pompa']);
+    _hasPumpStatus = pump != null;
+    if (pump != null) _isPumpOn = pump;
+
+    final valve = _bool(d1Data?['katup']);
+    _hasValveStatus = valve != null;
+    if (valve != null) _valveOpen = valve;
+
+    final level = _num(d2Data?['level']);
+    if (level != null) {
+      _waterLevel = level;
+      _hasLevel = true;
+    } else if (_isFresh(d2Age?.round())) {
+      _hasLevel = false;
+    }
+
+    notifyListeners();
   }
 
   Future<void> loadSettingsFromServer() async {
@@ -235,14 +276,12 @@ class MqttService extends ChangeNotifier {
 
   void applyServerSettings(Map<String, dynamic> settings) {
     final air = _num(settings['batas_air']);
-    final suhu = _num(settings['batas_suhu']);
     final debit = _num(settings['batas_debit']);
     final automaticPump = settings['automatic_pump'];
     if (air != null) {
       _minThreshold = air;
       _hasLocalMinThreshold = false;
     }
-    if (suhu != null) _batasSuhu = suhu;
     if (debit != null) _batasDebit = debit;
     if (automaticPump is bool) _isAutoMode = automaticPump;
     notifyListeners();
@@ -250,7 +289,7 @@ class MqttService extends ChangeNotifier {
 
   Future<void> loadHistoryFromServer() async {
     try {
-      final r = await ApiService.history(device: 'd1');
+      final r = await ApiService.history(device: 'd2');
       final rows = r['data'];
       if (rows is! List) return;
       final records = rows.whereType<Map<String, dynamic>>().map((row) {
@@ -260,10 +299,13 @@ class MqttService extends ChangeNotifier {
         return HistoryRecord(
           timestamp: t,
           waterLevel: _num(row['level']) ?? 0,
-          temperature: _num(row['suhu']) ?? 0,
-          pumpStatus: _bool(row['pompa']) ?? false,
+          pumpStatus: null,
         );
       }).toList();
+      if (records.isNotEmpty && !_hasLevel) {
+        _waterLevel = records.first.waterLevel;
+        _hasLevel = true;
+      }
 
       for (var index = 0; index < records.length - 1; index++) {
         final current = records[index];
@@ -272,7 +314,6 @@ class MqttService extends ChangeNotifier {
           records[index] = HistoryRecord(
             timestamp: current.timestamp,
             waterLevel: current.waterLevel,
-            temperature: current.temperature,
             pumpStatus: current.pumpStatus,
             isFilling: true,
           );
@@ -288,14 +329,9 @@ class MqttService extends ChangeNotifier {
     }
   }
 
-  Future<bool> saveSettings({
-    double? batasAir,
-    double? batasSuhu,
-    double? batasDebit,
-  }) async {
+  Future<bool> saveSettings({double? batasAir, double? batasDebit}) async {
     final body = <String, num>{
       'batas_air': ?batasAir,
-      'batas_suhu': ?batasSuhu,
       'batas_debit': ?batasDebit,
     };
     if (body.isEmpty) return true;
@@ -303,10 +339,8 @@ class MqttService extends ChangeNotifier {
       final r = await ApiService.updateSettings(body);
       if (!r.containsKey('batas_air')) return false; // validasi/auth gagal
       final air = _num(r['batas_air']);
-      final suhu = _num(r['batas_suhu']);
       final debit = _num(r['batas_debit']);
       if (air != null) _minThreshold = air;
-      if (suhu != null) _batasSuhu = suhu;
       if (debit != null) _batasDebit = debit;
       notifyListeners();
       return true;
@@ -504,45 +538,63 @@ class MqttService extends ChangeNotifier {
 
   void _handleConfig(Map<String, dynamic> d) {
     final air = _num(d['batas_air']);
-    final suhu = _num(d['batas_suhu']);
     final debit = _num(d['batas_debit']);
     if (air != null && !_hasLocalMinThreshold) _minThreshold = air;
-    if (suhu != null) _batasSuhu = suhu;
     if (debit != null) _batasDebit = debit;
   }
 
   void _handleTelemetry(Map<String, dynamic> d) {
     final device = d['device'];
     if (device == 'd1') {
-      final level = _num(d['level']);
-      final suhu = _num(d['suhu']);
+      final debit = _num(d['debit']);
       final pompa = _bool(d['pompa']);
-      final lampu = _bool(d['lampu']);
-      if (level != null) _waterLevel = level;
-      if (suhu != null) _temperature = suhu;
+      final valve = _bool(d['katup']);
+      if (debit != null) {
+        _flowRate = debit;
+        _hasFlowRate = true;
+      }
       if (pompa != null) {
         _isPumpOn = pompa;
         _hasPumpStatus = true;
-        _lastPumpUpdate = DateTime.now();
       }
-      if (lampu != null) _isLampOn = lampu;
-      _hasData = true;
-      _lastUpdate = DateTime.now();
-      _addHistoryRecord();
+      if (valve != null) {
+        _valveOpen = valve;
+        _hasValveStatus = true;
+      }
+      if (debit != null || pompa != null || valve != null) {
+        _addHistoryRecord();
+      }
     } else if (device == 'd2') {
-      final debit = _num(d['debit']);
-      final status = d['status'];
-      if (debit != null) _flowRate = debit;
-      if (status is String) _flowStatus = status;
-      _lastUpdate = DateTime.now();
+      final level = _num(d['level']);
+      if (level != null) {
+        _waterLevel = level;
+        _hasLevel = true;
+        _addHistoryRecord();
+      }
     }
+  }
+
+  bool _isFresh(int? ageMs) =>
+      ageMs != null && ageMs <= deviceOfflineThreshold.inMilliseconds;
+
+  int? _currentAge(int? ageAtSyncMs) {
+    if (ageAtSyncMs == null) return null;
+    return ageAtSyncMs + _ageClock.elapsedMilliseconds - _ageSyncElapsedMs;
+  }
+
+  String _ageLabel(int? ageMs) {
+    if (ageMs == null) return 'belum ada data';
+    final seconds = ageMs ~/ 1000;
+    if (seconds < 60) return '$seconds detik lalu';
+    final minutes = seconds ~/ 60;
+    if (minutes < 60) return '$minutes menit lalu';
+    return '${minutes ~/ 60} jam lalu';
   }
 
   double? _num(dynamic v) => v is num ? v.toDouble() : null;
 
   bool? _bool(dynamic v) {
     if (v is bool) return v;
-    if (v is num) return v != 0;
     return null;
   }
 

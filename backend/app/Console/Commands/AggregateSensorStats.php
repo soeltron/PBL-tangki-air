@@ -35,8 +35,8 @@ class AggregateSensorStats extends Command
             ->selectRaw("$hourExpression as hour_start")
             ->addSelect('device')
             ->selectRaw('AVG(level) as avg_level, MIN(level) as min_level, MAX(level) as max_level')
-            ->selectRaw('AVG(suhu) as avg_suhu, MIN(suhu) as min_suhu, MAX(suhu) as max_suhu')
             ->selectRaw('AVG(debit) as avg_debit, MIN(debit) as min_debit, MAX(debit) as max_debit')
+            ->selectRaw('COUNT(level) as level_samples, COUNT(debit) as debit_samples')
             ->selectRaw('COUNT(*) as samples')
             ->groupBy('device')
             ->groupByRaw($hourExpression)
@@ -50,12 +50,11 @@ class AggregateSensorStats extends Command
                 'avg_level' => $row->avg_level,
                 'min_level' => $row->min_level,
                 'max_level' => $row->max_level,
-                'avg_suhu' => $row->avg_suhu,
-                'min_suhu' => $row->min_suhu,
-                'max_suhu' => $row->max_suhu,
+                'level_samples' => $row->level_samples,
                 'avg_debit' => $row->avg_debit,
                 'min_debit' => $row->min_debit,
                 'max_debit' => $row->max_debit,
+                'debit_samples' => $row->debit_samples,
                 'samples' => $row->samples,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -66,8 +65,9 @@ class AggregateSensorStats extends Command
                 ['device', 'hour_start'],
                 [
                     'avg_level', 'min_level', 'max_level',
-                    'avg_suhu', 'min_suhu', 'max_suhu',
+                    'level_samples',
                     'avg_debit', 'min_debit', 'max_debit',
+                    'debit_samples',
                     'samples', 'updated_at',
                 ],
             );

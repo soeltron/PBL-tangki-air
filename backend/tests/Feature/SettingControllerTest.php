@@ -33,7 +33,6 @@ class SettingControllerTest extends TestCase
 
         $this->putJson('/api/settings', [
             'batas_air' => 35,
-            'batas_suhu' => 32,
             'batas_debit' => 2.4,
             'capacity_liters' => 1500,
             'pump_on_level' => 20,
@@ -45,7 +44,6 @@ class SettingControllerTest extends TestCase
             'topic' => 'tandon/config',
             'payload' => [
                 'batas_air' => 35,
-                'batas_suhu' => 32,
                 'batas_debit' => 2.4,
                 'capacity_liters' => 1500,
                 'pump_on_level' => 20,

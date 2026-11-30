@@ -13,7 +13,7 @@ class SettingController extends Controller
     private function current(): Setting
     {
         return Setting::firstOrCreate(['id' => 1], [
-            'batas_air' => 30, 'batas_suhu' => 30, 'batas_debit' => 1,
+            'batas_air' => 30, 'batas_debit' => 1,
         ]);
     }
 
@@ -37,7 +37,6 @@ class SettingController extends Controller
             'pump_on_level' => 'sometimes|numeric|min:0|max:100',
             'pump_off_level' => 'sometimes|numeric|min:0|max:100',
             'batas_air' => 'sometimes|numeric|min:0|max:100',
-            'batas_suhu' => 'sometimes|numeric|min:0|max:100',
             'batas_debit' => 'sometimes|numeric|min:0',
         ]);
         $s = $this->current();
@@ -81,7 +80,6 @@ class SettingController extends Controller
     {
         return [
             'batas_air' => (float) $s->batas_air,
-            'batas_suhu' => (float) $s->batas_suhu,
             'batas_debit' => (float) $s->batas_debit,
             'capacity_liters' => (float) $s->capacity_liters,
             'pump_on_level' => (float) $s->pump_on_level,

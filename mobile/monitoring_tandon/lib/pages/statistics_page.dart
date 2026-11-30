@@ -126,14 +126,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ),
             const SizedBox(height: 12),
             _MetricChart(
-              title: 'Suhu',
-              unit: '°C',
-              prefix: 'suhu',
-              points: _points,
-              range: _range,
-            ),
-            const SizedBox(height: 12),
-            _MetricChart(
               title: 'Debit',
               unit: 'L/menit',
               prefix: 'debit',
@@ -203,11 +195,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final cardWidth = (width - 44) / 2;
     final theme = Theme.of(context);
     final palette = theme.extension<AppThemeColors>()!;
-    const metrics = [
-      ('Level Air', 'level', '%'),
-      ('Suhu', 'suhu', '°C'),
-      ('Debit', 'debit', 'L/m'),
-    ];
+    const metrics = [('Level Air', 'level', '%'), ('Debit', 'debit', 'L/m')];
 
     return Wrap(
       spacing: 10,

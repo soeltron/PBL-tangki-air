@@ -12,12 +12,11 @@ class SensorHourlyStat extends Model
         'avg_level',
         'min_level',
         'max_level',
-        'avg_suhu',
-        'min_suhu',
-        'max_suhu',
+        'level_samples',
         'avg_debit',
         'min_debit',
         'max_debit',
+        'debit_samples',
         'samples',
     ];
 
@@ -28,12 +27,11 @@ class SensorHourlyStat extends Model
             'avg_level' => 'float',
             'min_level' => 'float',
             'max_level' => 'float',
-            'avg_suhu' => 'float',
-            'min_suhu' => 'float',
-            'max_suhu' => 'float',
+            'level_samples' => 'integer',
             'avg_debit' => 'float',
             'min_debit' => 'float',
             'max_debit' => 'float',
+            'debit_samples' => 'integer',
             'samples' => 'integer',
         ];
     }

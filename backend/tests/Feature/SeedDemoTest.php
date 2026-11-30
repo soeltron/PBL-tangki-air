@@ -25,8 +25,7 @@ class SeedDemoTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-11-08 14:30:00'));
         $existing = SensorData::create([
             'device' => 'd1',
-            'level' => 50,
-            'suhu' => 25,
+            'debit' => 2,
             'pompa' => false,
         ]);
         $existing->forceFill([
@@ -47,7 +46,7 @@ class SeedDemoTest extends TestCase
         $this->assertDatabaseHas('sensor_data', [
             'id' => $existing->id,
             'device' => 'd1',
-            'level' => 50,
+            'debit' => 2,
         ]);
         $this->assertDatabaseCount('sensor_hourly_stats', 2);
         $this->assertSame(7, SensorHourlyStat::where('device', 'd1')->firstOrFail()->samples);
@@ -90,8 +89,6 @@ class SeedDemoTest extends TestCase
             $this->assertNotNull($filling->ended_at);
             $this->assertNotNull($filling->start_level);
             $this->assertNotNull($filling->end_level);
-            $this->assertNotNull($filling->start_suhu);
-            $this->assertNotNull($filling->end_suhu);
             $this->assertNotNull($filling->start_debit);
             $this->assertNotNull($filling->end_debit);
         }

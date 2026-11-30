@@ -45,40 +45,74 @@ class MqttListen extends Command
 
         if ($data->device === 'd1') {
             if (
-                !isset($data->level)
-                || !is_numeric($data->level)
-                || $data->level < 0
-                || $data->level > 100
-                || !isset($data->suhu)
-                || !is_numeric($data->suhu)
-                || !property_exists($data, 'pompa')
-                || !is_bool($data->pompa)
+                (isset($data->debit) && (!is_numeric($data->debit) || $data->debit < 0))
+                || (isset($data->pompa) && !is_bool($data->pompa))
+                || (isset($data->katup) && !is_bool($data->katup))
             ) {
                 return null;
             }
         } elseif (
-            !isset($data->debit)
-            || !is_numeric($data->debit)
-            || $data->debit < 0
+            isset($data->level)
+            && (!is_numeric($data->level) || $data->level < 0 || $data->level > 100)
         ) {
             return null;
         }
 
+        $receivedAt = now();
         $previousPump = null;
         if ($data->device === 'd1') {
             $previousPump = SensorData::query()
                 ->where('device', 'd1')
-                ->latest('id')
+                ->whereNotNull('pompa_reported_at')
+                ->orderByDesc('pompa_reported_at')
+                ->orderByDesc('id')
                 ->value('pompa');
             $previousPump = $previousPump === null ? null : (bool) $previousPump;
         }
 
-        $sensorData = SensorData::create([
+        $attributes = [
             'device' => $data->device,
-            'level' => $data->level ?? null,
-            'suhu' => $data->suhu ?? null,
-            'debit' => $data->debit ?? null,
-            'pompa' => $data->pompa ?? null,
+            'level' => null,
+            'level_reported_at' => null,
+            'debit' => null,
+            'debit_reported_at' => null,
+            'pompa' => null,
+            'pompa_reported_at' => null,
+            'katup' => null,
+            'katup_reported_at' => null,
+        ];
+        $fields = $data->device === 'd2'
+            ? ['level']
+            : ['debit', 'pompa', 'katup'];
+
+        foreach ($fields as $field) {
+            $reportedAtField = "{$field}_reported_at";
+            if (isset($data->{$field})) {
+                $attributes[$field] = $data->{$field};
+                $attributes[$reportedAtField] = $receivedAt;
+
+                continue;
+            }
+
+            $previous = SensorData::query()
+                ->where('device', $data->device)
+                ->whereNotNull($reportedAtField)
+                ->where($reportedAtField, '>', $receivedAt->copy()->subSeconds(60))
+                ->where($reportedAtField, '<=', $receivedAt)
+                ->orderByDesc($reportedAtField)
+                ->orderByDesc('id')
+                ->first([$field, $reportedAtField]);
+
+            if ($previous !== null) {
+                $attributes[$field] = $previous->{$field};
+                $attributes[$reportedAtField] = $previous->{$reportedAtField};
+            }
+        }
+
+        $sensorData = SensorData::create([
+            ...$attributes,
+            'created_at' => $receivedAt,
+            'updated_at' => $receivedAt,
         ]);
 
         app(WaterFillingTracker::class)->record($sensorData, $previousPump);

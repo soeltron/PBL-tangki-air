@@ -9,6 +9,7 @@ class ManualPumpToggle extends StatelessWidget {
     required this.isDeviceOnline,
     required this.isWaiting,
     required this.onPressed,
+    this.deviceUnavailableReason,
     super.key,
   });
 
@@ -19,6 +20,7 @@ class ManualPumpToggle extends StatelessWidget {
   final bool isDeviceOnline;
   final bool isWaiting;
   final VoidCallback onPressed;
+  final String? deviceUnavailableReason;
 
   String get disabledReason {
     if (!isAdmin) {
@@ -31,7 +33,8 @@ class ManualPumpToggle extends StatelessWidget {
       return 'Matikan mode otomatis untuk menggunakan kontrol manual.';
     }
     if (!isDeviceOnline) {
-      return 'Data pompa tidak tersedia atau perangkat offline.';
+      return deviceUnavailableReason ??
+          'Data pompa tidak tersedia atau perangkat offline.';
     }
     return 'Status mengikuti laporan perangkat.';
   }

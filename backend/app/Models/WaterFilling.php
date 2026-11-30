@@ -11,8 +11,6 @@ class WaterFilling extends Model
         'ended_at',
         'start_level',
         'end_level',
-        'start_suhu',
-        'end_suhu',
         'start_debit',
         'end_debit',
     ];

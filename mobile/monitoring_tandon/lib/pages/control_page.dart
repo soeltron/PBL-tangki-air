@@ -218,7 +218,9 @@ class _ControlPageState extends State<ControlPage> {
                 isSettingsLoaded: _settingsLoaded,
                 isAutomatic: isAuto,
                 isAdmin: isAdmin,
-                isDeviceOnline: mqttService.isPumpStatusOnline,
+                isDeviceOnline: mqttService.canControlManualPump,
+                deviceUnavailableReason:
+                    mqttService.manualPumpUnavailableReason,
                 isWaiting: _isWaitingForDevice,
                 onPressed: _sendPumpCommand,
               ),
@@ -259,24 +261,35 @@ class _ControlPageState extends State<ControlPage> {
               ),
               const SizedBox(height: 14),
               Icon(
-                pumpOn
+                mqttService.reportedPumpStatus == true
                     ? Icons.water_drop_rounded
                     : Icons.power_settings_new_rounded,
                 size: 56,
-                color: pumpOn ? palette.success : textSecondary,
+                color: mqttService.reportedPumpStatus == true
+                    ? palette.success
+                    : textSecondary,
               ),
               const SizedBox(height: 10),
               Text(
-                pumpOn ? 'MENYALA' : 'MATI',
+                mqttService.pumpStatusLabel,
                 style: TextStyle(
-                  color: pumpOn ? palette.success : textPrimary,
+                  color: mqttService.reportedPumpStatus == true
+                      ? palette.success
+                      : textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                'Level air: ${mqttService.waterLevel.toStringAsFixed(1)}%',
+                'Status katup: ${mqttService.valveStatusLabel}',
+                style: TextStyle(color: textSecondary),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                mqttService.hasFreshLevel
+                    ? 'Level air: ${mqttService.waterLevel.toStringAsFixed(1)}%'
+                    : 'Level air: TIDAK DIKETAHUI',
                 style: TextStyle(color: textSecondary),
               ),
             ],

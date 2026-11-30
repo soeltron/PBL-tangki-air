@@ -67,10 +67,9 @@ class PumpCommandTest extends TestCase
         Sanctum::actingAs($this->user('admin'));
         $this->settings(automaticPump: false, pumpOffLevel: 90);
         SensorData::create([
-            'device' => 'd1',
+            'device' => 'd2',
             'level' => 90,
-            'suhu' => 25,
-            'pompa' => false,
+            'level_reported_at' => now(),
         ]);
 
         $this->postJson('/api/pump/command', ['command' => 'on'])
@@ -105,7 +104,7 @@ class PumpCommandTest extends TestCase
         ]], $this->publisher->publishedMessages);
         Log::shouldHaveReceived('warning')
             ->once()
-            ->with('Tidak ada data sensor d1 saat perintah pompa manual.', \Mockery::on(
+            ->with('Tidak ada data level d2 terbaru saat perintah pompa manual.', \Mockery::on(
                 fn (array $context): bool => $context['user_id'] === auth()->id()
                     && $context['command'] === 'on'
                     && isset($context['requested_at']),
@@ -163,7 +162,6 @@ class PumpCommandTest extends TestCase
     {
         Setting::query()->create([
             'batas_air' => 30,
-            'batas_suhu' => 30,
             'batas_debit' => 1,
             'capacity_liters' => 1000,
             'pump_on_level' => 30,
